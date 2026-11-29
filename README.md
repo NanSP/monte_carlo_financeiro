@@ -19,8 +19,8 @@ O cliente de linha de comando usa valores fixos para preço inicial, exercício,
 | 3. Cálculo sequencial | Atende | SequentialPricingEngine fornece a referência de resultado e tempo, com semente reproduzível e comparação com Black–Scholes. |
 | 4. Threads com duas divisões | Atende | ThreadedPricingEngine oferece divisão estática e dinâmica; FoundationCheck compara ambas com a sequencial em diferentes tamanhos e números de threads. |
 | 5. MPI com MPJ Express | Implementado e testado localmente | MpjPricingMain distribui blocos entre ranks, usa Bcast para parâmetros e Send/Recv para estados por bloco. A comparação exata com a sequencial passou com um e três ranks no dispositivo multicore e com três processos separados via niodev, todos em uma máquina. A CI está configurada para repetir essas verificações; a execução entre duas máquinas ainda não foi testada. |
-| 6. OpenCL | Implementado, PoCL na CI a confirmar | OpenClPricingEngine usa um kernel OpenCL C por trajetória, lotes limitados e redução ordenada. Testes locais passaram em dispositivo AMD OpenCL. A esteira instala PoCL/CPU e executa testes unitários e de regressão; falta confirmar a execução dessa esteira no GitHub. |
-| 7. Verificador e comparação | Parcial | FoundationCheck e BenchmarkMain cobrem os modos locais CPU. MPJ verifica igualdade exata com a sequencial; os testes OpenCL comparam preço e intervalo com tolerância de 0,0001. Falta consolidar todas as versões em uma tabela única de tempo, speedup e eficiência. |
+| 6. OpenCL | Implementado, PoCL confirmado na CI | OpenClPricingEngine usa um kernel OpenCL C por trajetória, lotes limitados e redução ordenada. Testes locais passaram em dispositivo AMD OpenCL. A esteira instala PoCL/CPU e executa testes unitários e de regressão; a execução dessa esteira foi confirmada no GitHub. |
+| 7. Verificador e comparação | Parcial | FoundationCheck e BenchmarkMain cobrem os modos locais CPU. MPJ verifica igualdade exata com a sequencial; os testes OpenCL comparam preço e intervalo com tolerância de 0,0001. A tabela das quatro famílias está em docs/benchmark.md, com CSV reproduzível; a entrada grande e medições em outras máquinas ainda estão pendentes. |
 
 ## Decisões do projeto
 
@@ -37,17 +37,17 @@ Requer JDK 17 ou superior. O POM resolve MPJ e JOCL automaticamente; para execut
 
     mvn verify
 
-Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClRegressionCheck e NetworkCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
+Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck e NetworkCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
 
 No Windows, para gerar CSV com tempo mediano, speedup e eficiência:
 
     .\scripts\benchmark.ps1 -Trajectories 1000000 -Workers 4 -Repetitions 5
 
-Veja docs/benchmark.md para a metodologia e docs/distributed.md para MPJ e OpenCL. Para iniciar o servidor e usar o cliente, veja docs/network.md. O plano de evolução está em docs/evolucao.md.
+Veja docs/benchmark.md para a metodologia e a tabela das quatro famílias e docs/distributed.md para MPJ e OpenCL. Para iniciar o servidor e usar o cliente, veja docs/network.md. O plano de evolução está em docs/evolucao.md.
 
 ## Próximas adaptações
 
-1. Confirmar no GitHub a esteira PoCL/CPU e niodev e, se exigido pela equipe, repetir o MPJ em duas máquinas do laboratório.
-2. Criar uma tabela comparativa que inclua sequencial, threads, MPJ e OpenCL, com entradas, equipamento e tempos registrados.
-3. Ampliar o cliente de linha de comando.
+1. Esteira PoCL/CPU e niodev confirmada no GitHub; repetir o MPJ em duas máquinas do laboratório se exigido pela equipe.
+2. Tabela comparativa das quatro famílias concluída em docs/benchmark.md, com script e CSV local.
+3. Ampliar o cliente de linha de comando para receber todos os parâmetros.
 4. Depois da paridade funcional, ampliar testes de carga, falha de rede, cancelamento e encerramento.
