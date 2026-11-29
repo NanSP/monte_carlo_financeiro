@@ -11,6 +11,7 @@ import br.uneb.montecarlo.coordinator.JobCoordinator;
 import br.uneb.montecarlo.coordinator.JobSnapshot;
 import br.uneb.montecarlo.model.OptionParameters;
 import br.uneb.montecarlo.simulation.PricingEngine;
+import br.uneb.montecarlo.simulation.opencl.OpenClPricingEngine;
 import br.uneb.montecarlo.simulation.sequential.SequentialPricingEngine;
 import br.uneb.montecarlo.simulation.threads.ThreadedPricingEngine;
 import br.uneb.montecarlo.simulation.threads.ThreadedPricingEngine.Distribution;
@@ -22,6 +23,7 @@ public final class PricingServiceImpl extends UnicastRemoteObject implements Pri
     private final PricingEngine sequential;
     private final PricingEngine staticEngine;
     private final PricingEngine dynamicEngine;
+    private final PricingEngine openClEngine;
 
     public PricingServiceImpl(JobCoordinator coordinator, int progressPort, int workers, int servicePort)
             throws RemoteException {
@@ -34,6 +36,7 @@ public final class PricingServiceImpl extends UnicastRemoteObject implements Pri
         sequential = new SequentialPricingEngine();
         staticEngine = new ThreadedPricingEngine(workers, Distribution.STATIC);
         dynamicEngine = new ThreadedPricingEngine(workers, Distribution.DYNAMIC);
+        openClEngine = new OpenClPricingEngine();
     }
 
     @Override
@@ -48,6 +51,7 @@ public final class PricingServiceImpl extends UnicastRemoteObject implements Pri
             case SEQUENTIAL -> sequential;
             case STATIC -> staticEngine;
             case DYNAMIC -> dynamicEngine;
+            case OPENCL -> openClEngine;
         };
         return coordinator.submit(parameters, engine);
     }

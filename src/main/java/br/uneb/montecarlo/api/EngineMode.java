@@ -1,5 +1,5 @@
 package br.uneb.montecarlo.api;
 
 public enum EngineMode {
-    SEQUENTIAL, STATIC, DYNAMIC
+    SEQUENTIAL, STATIC, DYNAMIC, OPENCL
 }

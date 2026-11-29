@@ -49,8 +49,9 @@ public final class NetworkCheck {
 
                 OptionParameters input = new OptionParameters(100, 100, 0.05, 0.2, 1, 40_000, 42);
                 List<Future<JobSnapshot>> futures = new ArrayList<>();
+                EngineMode[] cpuModes = {EngineMode.SEQUENTIAL, EngineMode.STATIC, EngineMode.DYNAMIC};
                 for (int i = 0; i < 8; i++) {
-                    EngineMode mode = EngineMode.values()[i % EngineMode.values().length];
+                    EngineMode mode = cpuModes[i % cpuModes.length];
                     futures.add(callers.submit(() -> {
                         UUID id = remote.submit(input, mode);
                         JobSnapshot last = ProgressClient.watch("127.0.0.1", remote.progressPort(), id,
@@ -66,6 +67,18 @@ public final class NetworkCheck {
                     check(future.get(15, TimeUnit.SECONDS).completedTrajectories() == 40_000,
                             "missing trajectories");
                 }
+
+                UUID openClId = remote.submit(
+                        new OptionParameters(100, 100, 0.05, 0.2, 1, 8_193, 42),
+                        EngineMode.OPENCL);
+                JobSnapshot openClResult = ProgressClient.watch(
+                        "127.0.0.1", tcp.port(), openClId, ignored -> { });
+                check(openClResult.status() == JobStatus.SUCCEEDED,
+                        "remote OpenCL job failed: " + openClResult.error());
+                OpenClUnitCheck.close(new br.uneb.montecarlo.simulation.sequential.SequentialPricingEngine()
+                                .price(new OptionParameters(100, 100, 0.05, 0.2, 1, 8_193, 42)),
+                        openClResult.result(), 0.0001, "remote OpenCL result");
+                check(remote.forget(openClId), "remote OpenCL result not forgotten");
 
                 CountDownLatch progressPublished = new CountDownLatch(1);
                 CountDownLatch finish = new CountDownLatch(1);

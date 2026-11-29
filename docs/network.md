@@ -2,12 +2,12 @@
 
 O controle usa Java RMI e o progresso usa TCP. O servidor mantém uma fila limitada e
 usa UUID para identificar cada tarefa. O RMI expõe `submit`, `snapshot`, `cancel`,
-`forget` e `progressPort`. Os modos disponíveis são `SEQUENTIAL`, `STATIC` e
-`DYNAMIC`. `submit` rejeita tarefas quando a fila está cheia.
+`forget` e `progressPort`. Os modos disponíveis são SEQUENTIAL, STATIC, DYNAMIC e OPENCL. O modo OPENCL
+requer um dispositivo com suporte a FP64. A submissão rejeita tarefas quando a fila está cheia.
 
 ## Executar
 
-Compile com JDK 17 ou superior:
+Compile com JDK 17 ou superior. O POM baixa as dependências; para executar MPJ, veja docs/distributed.md:
 
 ```powershell
 mvn verify
