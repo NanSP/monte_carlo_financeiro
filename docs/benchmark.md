@@ -63,5 +63,30 @@ No MPJ, o cronômetro começa após a barreira entre ranks e termina quando
 o rank 0 conclui a redução; não inclui a inicialização dos processos.
 No OpenCL, inclui criação do contexto, compilação do kernel, transferência e
 redução no host. As fronteiras diferentes limitam comparações absolutas de
-tempo. A rodada de um milhão é uma demonstração local, não substitui a
-entrada maior de 100 milhões nem ensaios em máquinas distintas.
+tempo. A rodada de um milhão é uma demonstração inicial; a entrada maior está registrada abaixo. Ensaios em máquinas distintas continuam separados desta comparação.
+
+## Validação com 100 milhões de trajetórias
+
+Executada em 29/11/2026 no mesmo equipamento descrito acima, com quatro
+threads, três ranks MPJ multicore, GPU AMD, três repetições e semente 42.
+O comando foi:
+
+    .\scripts\compare-all.ps1 -Trajectories 100000000 -Workers 4 -Ranks 3 -Repetitions 3 -Seed 42 -OpenClDeviceLabel 'AMD Radeon(TM) Graphics' -Output 'results/comparison-100m-local.csv'
+
+Os dados brutos estão em [comparison-100m-local.csv](../results/comparison-100m-local.csv).
+
+| Modo | Trabalhadores | Mediana (ms) | Speedup | Eficiência | Verificação |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Sequencial | 1 | 5.578,630 | 1,0000 | 1,0000 | referência |
+| Threads STATIC | 4 | 1.484,503 | 3,7579 | 0,9395 | exata |
+| Threads DYNAMIC | 4 | 1.488,052 | 3,7489 | 0,9372 | exata |
+| MPJ multicore | 3 ranks | 2.266,238 | 2,4616 | 0,8205 | exata |
+| OpenCL (GPU AMD) | N/A | 3.298,221 | 1,6914 | N/A | tolerância 0,0001 |
+
+As cinco saídas registraram preço 10,4494862788 e intervalo de confiança
+de 95% de 10,4466014554 a 10,4523711022. O valor analítico do programa,
+10,4505756193, está dentro do intervalo. A verificação separada do CSV
+confirmou cinco linhas, entrada e semente iguais, tempos positivos e
+concordância com a referência. A equivalência de tempos ainda está limitada
+pelas fronteiras de medição descritas acima. O MPJ foi medido em multicore
+na mesma máquina; a rodada não demonstra desempenho entre máquinas.
