@@ -41,7 +41,7 @@ jobs:
       - name: Install OpenCL CPU runtime
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq pocl-opencl-icd clinfo openssh-server
+          sudo apt-get install -y -qq pocl-opencl-icd clinfo
           clinfo -l
 
       - name: Compile and verify
@@ -75,17 +75,27 @@ jobs:
       - name: Check MPJ with separate processes
         run: |
           set -o pipefail
-          mkdir -p "$HOME/.ssh"
-          chmod 700 "$HOME/.ssh"
-          ssh-keygen -q -t ed25519 -N '' -f "$HOME/.ssh/id_ed25519"
-          cat "$HOME/.ssh/id_ed25519.pub" >> "$HOME/.ssh/authorized_keys"
-          chmod 600 "$HOME/.ssh/authorized_keys"
-          sudo service ssh start
-          ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=5 localhost true
           echo localhost > /tmp/mpj-machines
-          chmod +x "$MPJ_HOME/bin/mpjboot" "$MPJ_HOME/bin/mpjhalt" "$MPJ_HOME/bin/mpjrun.sh"
-          timeout 30s "$MPJ_HOME/bin/mpjboot" /tmp/mpj-machines
-          trap 'timeout 30s "$MPJ_HOME/bin/mpjhalt" /tmp/mpj-machines' EXIT
+          chmod +x "$MPJ_HOME/bin/mpjrun.sh"
+          java -jar "$MPJ_HOME/lib/daemon.jar" 40055 > /tmp/mpj-daemon.log 2>&1 &
+          daemon_pid=$!
+          trap 'kill "$daemon_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..50}; do
+            if ! kill -0 "$daemon_pid" 2>/dev/null; then
+              cat /tmp/mpj-daemon.log
+              exit 1
+            fi
+            if (true < /dev/tcp/127.0.0.1/40055) 2>/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 0.2
+          done
+          if [ "$ready" != true ]; then
+            cat /tmp/mpj-daemon.log
+            exit 1
+          fi
           timeout 90s "$MPJ_HOME/bin/mpjrun.sh" -np 3 -dev niodev \
             -machinesfile /tmp/mpj-machines -cp "$PWD/target/classes" \
             br.uneb.montecarlo.simulation.mpj.MpjPricingMain \
