@@ -68,3 +68,12 @@ volatilidade anual, prazo em anos, trajetórias e semente.
 Números decimais usam ponto. Os modos de submissão são SEQUENTIAL, STATIC,
 DYNAMIC e OPENCL. Valores inválidos são rejeitados antes de abrir a conexão
 RMI. O modo OPENCL requer dispositivo compatível com FP64.
+
+## Resiliência verificada
+
+NetworkResilienceCheck acompanha uma tarefa com 16 assinantes TCP
+simultâneos, envia uma requisição inválida e desconecta outro assinante
+após receber o primeiro estado. Os clientes restantes recebem o resultado.
+Em cenário separado, fecha o servidor TCP durante uma assinatura: o
+cliente observa erro de I/O, e o encerramento do coordenador cancela a
+tarefa ativa. O teste não simula perda da rede física entre máquinas.

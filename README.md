@@ -14,8 +14,8 @@ O cliente de linha de comando aceita todos os parâmetros da opção e preserva 
 
 | Item | Situação | Evidência e adaptação necessária |
 | --- | --- | --- |
-| 1. Cliente RMI e TCP | Atende ao fluxo básico | PricingService recebe os parâmetros por RMI; ProgressTcpServer envia estados e estimativas por TCP. O cliente de linha de comando aceita todos os parâmetros; faltam testes de longa duração e perda de conexão. |
-| 2. Servidor coordenador | Atende ao fluxo básico | JobCoordinator usa pool e fila limitados, UUID, estados, cancelamento e operações protegidas contra acesso concorrente. CoordinatorCheck e NetworkCheck exercitam limite da fila e oito clientes simultâneos. Faltam ensaios prolongados de carga e encerramento para sustentar a alegação de ausência de corrida e deadlock em cenários mais pesados. |
+| 1. Cliente RMI e TCP | Atende ao fluxo básico | PricingService recebe os parâmetros por RMI; ProgressTcpServer envia estados e estimativas por TCP. O cliente de linha de comando aceita todos os parâmetros; NetworkResilienceCheck cobre desconexão TCP e encerramento; faltam testes de longa duração e perda de rede física. |
+| 2. Servidor coordenador | Atende ao fluxo básico | JobCoordinator usa pool e fila limitados, UUID, estados, cancelamento e operações protegidas contra acesso concorrente. CoordinatorCheck e NetworkCheck exercitam limite da fila e oito clientes simultâneos. CoordinatorStressCheck exercita 48 submissões concorrentes, cancelamento de fila e encerramento. Ensaios prolongados em outras máquinas ainda são necessários. |
 | 3. Cálculo sequencial | Atende | SequentialPricingEngine fornece a referência de resultado e tempo, com semente reproduzível e comparação com Black–Scholes. |
 | 4. Threads com duas divisões | Atende | ThreadedPricingEngine oferece divisão estática e dinâmica; FoundationCheck compara ambas com a sequencial em diferentes tamanhos e números de threads. |
 | 5. MPI com MPJ Express | Implementado e testado localmente | MpjPricingMain distribui blocos entre ranks, usa Bcast para parâmetros e Send/Recv para estados por bloco. A comparação exata com a sequencial passou com um e três ranks no dispositivo multicore e com três processos separados via niodev, todos em uma máquina. A CI está configurada para repetir essas verificações; a execução entre duas máquinas ainda não foi testada. |
@@ -37,7 +37,7 @@ Requer JDK 17 ou superior. O POM resolve MPJ e JOCL automaticamente; para execut
 
     mvn verify
 
-Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck, ClientMainUnitCheck, ClientMainRegressionCheck e NetworkCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
+Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck, ClientMainUnitCheck, ClientMainRegressionCheck, NetworkCheck, CoordinatorStressCheck e NetworkResilienceCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
 
 No Windows, para gerar CSV com tempo mediano, speedup e eficiência:
 
@@ -50,4 +50,4 @@ Veja docs/benchmark.md para a metodologia e a tabela das quatro famílias e docs
 1. Esteira PoCL/CPU e niodev confirmada no GitHub; repetir o MPJ em duas máquinas do laboratório se exigido pela equipe.
 2. Tabela comparativa das quatro famílias concluída em docs/benchmark.md, com script e CSV local.
 3. Cliente de linha de comando ampliado para receber todos os parâmetros, com testes unitário e de regressão.
-4. Depois da paridade funcional, ampliar testes de carga, falha de rede, cancelamento e encerramento.
+4. Checks de carga, desconexão TCP, cancelamento e encerramento incluídos na CI; ensaios prolongados e entre máquinas permanecem para validação final.
