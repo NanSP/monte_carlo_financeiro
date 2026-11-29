@@ -10,7 +10,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
 
     steps:
       - name: Check out repository
@@ -23,14 +23,93 @@ jobs:
           java-version: '17'
           cache: maven
 
+      - name: Download MPJ Express runtime
+        run: |
+          curl --fail --location --silent --show-error --retry 3 \
+            -o /tmp/mpj-v0_44.zip \
+            https://sourceforge.net/projects/mpjexpress/files/releases/mpj-v0_44.zip/download
+          echo 'd19e0c98c90365bf41aa722b1e24a14d7da63f88e302574b42b8194b7db98d55  /tmp/mpj-v0_44.zip' | sha256sum --check
+          unzip -q /tmp/mpj-v0_44.zip -d /tmp
+          echo "MPJ_HOME=/tmp/mpj-v0_44" >> "$GITHUB_ENV"
+
+      - name: Check MPJ dependency from a clean Maven cache
+        run: |
+          mvn --batch-mode --no-transfer-progress \
+            -Dmaven.repo.local="$RUNNER_TEMP/mpj-clean-cache" \
+            dependency:get -Dartifact=org.mpjexpress:mpj:0.44 -Dtransitive=false
+
+      - name: Install OpenCL CPU runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pocl-opencl-icd clinfo
+          clinfo -l
+
       - name: Compile and verify
-        run: mvn --batch-mode --no-transfer-progress verify
+        run: |
+          mvn --batch-mode --no-transfer-progress verify
+          mvn --batch-mode --no-transfer-progress dependency:build-classpath \
+            -Dmdep.outputFile=target/test-classpath.txt
+          echo "TEST_CP=target/classes:target/test-classes:$(cat target/test-classpath.txt)" >> "$GITHUB_ENV"
 
       - name: Check pricing foundation
-        run: java -cp target/classes:target/test-classes br.uneb.montecarlo.FoundationCheck
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.FoundationCheck
 
       - name: Check coordinator lifecycle
-        run: java -cp target/classes:target/test-classes br.uneb.montecarlo.CoordinatorCheck
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.CoordinatorCheck
+
+      - name: Check MPJ partition and block state
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.MpjUnitCheck
+
+      - name: Check MPJ regression against sequential
+        run: |
+          set -o pipefail
+          timeout 90s "$MPJ_HOME/bin/mpjrun.sh" -np 1 -dev multicore -cp target/classes \
+            br.uneb.montecarlo.simulation.mpj.MpjPricingMain \
+            100 100 0.05 0.2 1 8193 42 --verify | tee /tmp/mpj-one.log
+          grep -q 'MPJ_CHECK=PASS' /tmp/mpj-one.log
+          timeout 90s "$MPJ_HOME/bin/mpjrun.sh" -np 3 -dev multicore -cp target/classes \
+            br.uneb.montecarlo.simulation.mpj.MpjPricingMain \
+            120 110 0.04 0.35 2 16385 123 --verify | tee /tmp/mpj-three.log
+          grep -q 'MPJ_CHECK=PASS' /tmp/mpj-three.log
+
+      - name: Check MPJ with separate processes
+        run: |
+          set -o pipefail
+          echo localhost > /tmp/mpj-machines
+          chmod +x "$MPJ_HOME/bin/mpjrun.sh"
+          java -jar "$MPJ_HOME/lib/daemon.jar" 40055 > /tmp/mpj-daemon.log 2>&1 &
+          daemon_pid=$!
+          trap 'kill "$daemon_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..50}; do
+            if ! kill -0 "$daemon_pid" 2>/dev/null; then
+              cat /tmp/mpj-daemon.log
+              exit 1
+            fi
+            if (true < /dev/tcp/127.0.0.1/40055) 2>/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 0.2
+          done
+          if [ "$ready" != true ]; then
+            cat /tmp/mpj-daemon.log
+            exit 1
+          fi
+          timeout 90s "$MPJ_HOME/bin/mpjrun.sh" -np 3 -dev niodev \
+            -machinesfile /tmp/mpj-machines -cp "$PWD/target/classes" \
+            br.uneb.montecarlo.simulation.mpj.MpjPricingMain \
+            100 100 0.05 0.2 1 8193 42 --verify | tee /tmp/mpj-niodev.log
+          grep -q 'MPJ_CHECK=PASS' /tmp/mpj-niodev.log
+
+      - name: Check OpenCL kernel unit cases
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.OpenClUnitCheck
+
+      - name: Check OpenCL regression
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.OpenClRegressionCheck
+
+      - name: Check RMI and TCP integration
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.NetworkCheck
 
       - name: Check benchmark command
-        run: java -cp target/classes br.uneb.montecarlo.BenchmarkMain 8193 4 1 42
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.BenchmarkMain 8193 4 1 42

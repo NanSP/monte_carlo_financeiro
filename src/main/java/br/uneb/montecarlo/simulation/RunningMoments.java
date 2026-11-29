@@ -10,6 +10,26 @@ public final class RunningMoments {
     private double mean;
     private double m2;
 
+    /** Restores one canonical block received from another process. */
+    public static RunningMoments fromState(long count, double mean, double m2) {
+        if (count < 1 || !Double.isFinite(mean) || !Double.isFinite(m2) || m2 < 0) {
+            throw new IllegalArgumentException("invalid moments state");
+        }
+        RunningMoments moments = new RunningMoments();
+        moments.count = count;
+        moments.mean = mean;
+        moments.m2 = m2;
+        return moments;
+    }
+
+    public double mean() {
+        return mean;
+    }
+
+    public double m2() {
+        return m2;
+    }
+
     public void add(double value) {
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException("payoff must be finite");

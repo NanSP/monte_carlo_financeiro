@@ -18,5 +18,5 @@ terminam; por isso ela pode variar nos últimos bits entre execuções. O
 resultado final continua combinando blocos por índice e permanece igual ao
 resultado sequencial.
 
-O coordenador não abre portas de rede. A interface RMI e o canal TCP serão
-adicionados sobre essa API na próxima etapa.
+O coordenador não abre portas de rede diretamente. A interface RMI e o canal TCP
+já usam essa API; consulte docs/network.md.
