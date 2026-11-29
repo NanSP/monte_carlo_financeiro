@@ -1,5 +1,7 @@
 package br.uneb.montecarlo.model;
 
+import java.io.Serializable;
+
 /** Parameters for a European call option under geometric Brownian motion. */
 public record OptionParameters(
         double initialPrice,
@@ -8,7 +10,7 @@ public record OptionParameters(
         double annualVolatility,
         double maturityYears,
         long trajectories,
-        long seed) {
+        long seed) implements Serializable {
 
     public OptionParameters {
         if (!Double.isFinite(initialPrice) || initialPrice <= 0) {

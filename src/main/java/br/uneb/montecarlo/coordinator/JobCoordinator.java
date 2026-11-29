@@ -68,6 +68,27 @@ public final class JobCoordinator implements AutoCloseable {
         }
     }
 
+    /** Blocks until the snapshot changes, reaches a terminal state, or the timeout expires. */
+    public JobSnapshot awaitChange(UUID id, JobSnapshot previous, long timeout, TimeUnit unit)
+            throws InterruptedException {
+        Objects.requireNonNull(previous, "previous");
+        Objects.requireNonNull(unit, "unit");
+        if (timeout < 0) throw new IllegalArgumentException("timeout must be nonnegative");
+        Job job = find(id);
+        if (!job.id.equals(previous.id())) throw new IllegalArgumentException("snapshot belongs to another job");
+        long remaining = unit.toNanos(timeout);
+        long start = System.nanoTime();
+        synchronized (job) {
+            JobSnapshot current = snapshotOf(job);
+            while (current.equals(previous) && !current.status().isTerminal() && remaining > 0) {
+                TimeUnit.NANOSECONDS.timedWait(job, remaining);
+                remaining = unit.toNanos(timeout) - (System.nanoTime() - start);
+                current = snapshotOf(job);
+            }
+            return current;
+        }
+    }
+
     /** Waits for completion without polling; cancellation returns a CANCELLED snapshot. */
     public JobSnapshot await(UUID id, long timeout, TimeUnit unit)
             throws InterruptedException, TimeoutException {
@@ -112,6 +133,7 @@ public final class JobCoordinator implements AutoCloseable {
         synchronized (job) {
             if (job.status.isTerminal()) return false;
             job.status = JobStatus.CANCELLED;
+            job.notifyAll();
         }
         job.future.cancel(true);
         executor.remove(job.future);
@@ -129,6 +151,7 @@ public final class JobCoordinator implements AutoCloseable {
         synchronized (job) {
             if (job.status != JobStatus.QUEUED) return;
             job.status = JobStatus.RUNNING;
+            job.notifyAll();
         }
         try {
             PriceEstimate result = Objects.requireNonNull(
@@ -143,6 +166,7 @@ public final class JobCoordinator implements AutoCloseable {
                     job.partial = result;
                     job.result = result;
                     job.status = JobStatus.SUCCEEDED;
+                    job.notifyAll();
                 }
             }
         } catch (Throwable failure) {
@@ -150,6 +174,7 @@ public final class JobCoordinator implements AutoCloseable {
                 if (job.status == JobStatus.RUNNING) {
                     job.error = failure.getClass().getSimpleName() + ": " + failure.getMessage();
                     job.status = JobStatus.FAILED;
+                    job.notifyAll();
                 }
             }
         }
@@ -164,6 +189,7 @@ public final class JobCoordinator implements AutoCloseable {
             }
             job.completed = completed;
             job.partial = partial;
+            job.notifyAll();
         }
     }
 

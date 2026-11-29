@@ -1,5 +1,7 @@
 package br.uneb.montecarlo.coordinator;
 
+import java.io.Serializable;
+
 import java.util.UUID;
 
 import br.uneb.montecarlo.model.PriceEstimate;
@@ -12,7 +14,7 @@ public record JobSnapshot(
         long totalTrajectories,
         PriceEstimate partialEstimate,
         PriceEstimate result,
-        String error) {
+        String error) implements Serializable {
 
     public double progress() {
         return (double) completedTrajectories / totalTrajectories;

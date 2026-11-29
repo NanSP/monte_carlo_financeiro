@@ -14,14 +14,16 @@ Consulte [o algoritmo](docs/algorithm.md).
 
 O [coordenador](docs/jobs.md) aceita tarefas de múltiplos clientes, limita
 execuções e fila, publica estimativas parciais, registra falhas e permite
-cancelamento. A camada RMI/TCP e os motores MPJ e OpenCL serão conectados em
-etapas seguintes.
+cancelamento. A camada RMI/TCP permite submeter tarefas, acompanhar estimativas parciais,
+consultar resultados e cancelar execuções. Os motores MPJ e OpenCL serão
+conectados em etapas seguintes. Consulte [cliente e servidor](docs/network.md)
+e o [plano de evolução](docs/evolucao.md).
 
 ## Compilação e benchmark
 
 Requer JDK 17 ou superior. O projeto contém um `pom.xml` para Maven, mas o
 núcleo atual não depende de bibliotecas externas. `FoundationCheck` e
-`CoordinatorCheck` são executados na esteira de pull requests.
+`CoordinatorCheck` e `NetworkCheck` são executados na esteira de pull requests.
 
 Para medir tempo, speedup e eficiência no Windows, execute
 `.\scripts\benchmark.ps1 -Trajectories 1000000 -Workers 4 -Repetitions 5`.

@@ -32,5 +32,8 @@ jobs:
       - name: Check coordinator lifecycle
         run: java -cp target/classes:target/test-classes br.uneb.montecarlo.CoordinatorCheck
 
+      - name: Check RMI and TCP integration
+        run: java -cp target/classes:target/test-classes br.uneb.montecarlo.NetworkCheck
+
       - name: Check benchmark command
         run: java -cp target/classes br.uneb.montecarlo.BenchmarkMain 8193 4 1 42
