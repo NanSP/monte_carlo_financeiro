@@ -13,4 +13,4 @@ Esta lista segue a proposta do Tema 6 da AV3. Cada etapa deve terminar com uma d
 
 ## Próxima etapa
 
-A esteira PoCL/CPU e niodev foi confirmada no GitHub. A tabela local das quatro famílias, o CSV e o script de reprodução estão em docs/benchmark.md. Próximo passo: ampliar o cliente de linha de comando; depois medir a entrada grande e executar MPJ entre máquinas, se necessário.
+A esteira PoCL/CPU e niodev foi confirmada no GitHub. A tabela local das quatro famílias, o CSV e o script de reprodução estão em docs/benchmark.md. O cliente de linha de comando já aceita todos os parâmetros. Próximo passo: reforçar testes de carga, falha de rede, cancelamento e encerramento; depois medir a entrada grande e executar MPJ entre máquinas, se necessário.

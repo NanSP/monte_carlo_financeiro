@@ -8,13 +8,13 @@ O cliente envia um pedido ao servidor por Java RMI. O pedido contém preço inic
 
 Cada trajetória simula o preço da opção no vencimento. A média dos pagamentos descontados produz o preço estimado; o sistema também calcula um intervalo de confiança de 95%. A versão sequencial é a referência. Duas versões com threads usam os mesmos índices de trajetória: STATIC reparte faixas fixas e DYNAMIC distribui blocos livres conforme as threads terminam. O resultado final é combinado na ordem dos blocos para permanecer reproduzível. Consulte docs/algorithm.md e docs/network.md.
 
-O cliente de linha de comando usa valores fixos para preço inicial, exercício, taxa, volatilidade e prazo; recebe modo, número de trajetórias e semente. A API RMI já aceita todos os parâmetros. Não há transferência de arquivos: neste tema, a entrada atual é pequena e o socket TCP é usado para acompanhar o andamento, conforme a alternativa prevista no requisito.
+O cliente de linha de comando aceita todos os parâmetros da opção e preserva a forma curta com valores padrão. A API RMI recebe os mesmos parâmetros. Não há transferência de arquivos: neste tema, a entrada atual é pequena e o socket TCP é usado para acompanhar o andamento, conforme a alternativa prevista no requisito.
 
 ## Atendimento aos requisitos gerais
 
 | Item | Situação | Evidência e adaptação necessária |
 | --- | --- | --- |
-| 1. Cliente RMI e TCP | Atende ao fluxo básico | PricingService recebe os parâmetros por RMI; ProgressTcpServer envia estados e estimativas por TCP. Falta permitir que o cliente de linha de comando informe todos os parâmetros e testar tarefas de longa duração e perda de conexão. |
+| 1. Cliente RMI e TCP | Atende ao fluxo básico | PricingService recebe os parâmetros por RMI; ProgressTcpServer envia estados e estimativas por TCP. O cliente de linha de comando aceita todos os parâmetros; faltam testes de longa duração e perda de conexão. |
 | 2. Servidor coordenador | Atende ao fluxo básico | JobCoordinator usa pool e fila limitados, UUID, estados, cancelamento e operações protegidas contra acesso concorrente. CoordinatorCheck e NetworkCheck exercitam limite da fila e oito clientes simultâneos. Faltam ensaios prolongados de carga e encerramento para sustentar a alegação de ausência de corrida e deadlock em cenários mais pesados. |
 | 3. Cálculo sequencial | Atende | SequentialPricingEngine fornece a referência de resultado e tempo, com semente reproduzível e comparação com Black–Scholes. |
 | 4. Threads com duas divisões | Atende | ThreadedPricingEngine oferece divisão estática e dinâmica; FoundationCheck compara ambas com a sequencial em diferentes tamanhos e números de threads. |
@@ -37,7 +37,7 @@ Requer JDK 17 ou superior. O POM resolve MPJ e JOCL automaticamente; para execut
 
     mvn verify
 
-Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck e NetworkCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
+Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck, ClientMainUnitCheck, ClientMainRegressionCheck e NetworkCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
 
 No Windows, para gerar CSV com tempo mediano, speedup e eficiência:
 
@@ -49,5 +49,5 @@ Veja docs/benchmark.md para a metodologia e a tabela das quatro famílias e docs
 
 1. Esteira PoCL/CPU e niodev confirmada no GitHub; repetir o MPJ em duas máquinas do laboratório se exigido pela equipe.
 2. Tabela comparativa das quatro famílias concluída em docs/benchmark.md, com script e CSV local.
-3. Ampliar o cliente de linha de comando para receber todos os parâmetros.
+3. Cliente de linha de comando ampliado para receber todos os parâmetros, com testes unitário e de regressão.
 4. Depois da paridade funcional, ampliar testes de carga, falha de rede, cancelamento e encerramento.

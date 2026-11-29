@@ -114,6 +114,12 @@ jobs:
       - name: Check OpenCL regression
         run: java -cp "$TEST_CP" br.uneb.montecarlo.OpenClRegressionCheck
 
+      - name: Check client CLI unit cases
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.client.ClientMainUnitCheck
+
+      - name: Check client CLI regression
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.client.ClientMainRegressionCheck
+
       - name: Check RMI and TCP integration
         run: java -cp "$TEST_CP" br.uneb.montecarlo.NetworkCheck
 
