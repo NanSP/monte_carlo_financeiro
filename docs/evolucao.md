@@ -8,9 +8,9 @@ Esta lista segue a proposta do Tema 6 da AV3. Cada etapa deve terminar com uma d
 4. [x] **Ciclo de vida das tarefas.** UUID, fila limitada, limite de execuções, progresso, resultado, falha, cancelamento e liberação do registro após consulta.
 5. [x] **Cliente e servidor.** Submissão por Java RMI; acompanhamento do progresso por socket TCP; resultado final e cancelamento acessíveis ao cliente. Testar múltiplos clientes simultâneos.
 6. [x] **MPJ Express.** Distribui blocos por rank, usa Bcast e Send/Recv e faz redução ordenada no rank 0. A comparação exata passou nos dispositivos multicore e niodev, com três processos separados na mesma máquina. Se a equipe tiver cinco integrantes, executar também em duas máquinas do laboratório.
-7. [ ] **OpenCL.** O núcleo OpenCL C e a integração Java/JOCL foram implementados e testados em GPU AMD. A CI está configurada para PoCL/CPU; falta confirmar sua execução no GitHub.
-8. [ ] **Validação e apresentação.** Rodar a entrada grande sugerida, verificar resultados e intervalos de confiança, registrar tabela de tempos/speedup/eficiência e preparar scripts de demonstração e instruções de execução.
+7. [x] **OpenCL.** O núcleo OpenCL C e a integração Java/JOCL foram implementados e testados em GPU AMD. A CI está configurada para PoCL/CPU; execução confirmada no GitHub com PoCL/CPU.
+8. [ ] **Validação e apresentação.** Rodar a entrada grande sugerida, verificar resultados e intervalos de confiança, ampliar a tabela de tempos/speedup/eficiência e preparar scripts de demonstração e instruções de execução.
 
 ## Próxima etapa
 
-Confirmar no GitHub a esteira PoCL/CPU e niodev. Em seguida, consolidar a tabela de tempos, speedup e eficiência das quatro famílias de implementação.
+A esteira PoCL/CPU e niodev foi confirmada no GitHub. A tabela local das quatro famílias, o CSV e o script de reprodução estão em docs/benchmark.md. Próximo passo: ampliar o cliente de linha de comando; depois medir a entrada grande e executar MPJ entre máquinas, se necessário.
