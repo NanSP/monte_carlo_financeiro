@@ -54,4 +54,26 @@ O protocolo foi pensado para execução em ambiente de laboratório confiável.
 
 `NetworkCheck` usa o registro RMI e sockets reais. Ele verifica oito clientes
 simultâneos, progresso parcial, resultado, cancelamento e liberação de tarefas.
-A esteira de pull requests executa esse teste após a compilação.
+A esteira de pull requests executa esse teste após a compilação. ClientMainUnitCheck valida a entrada, e ClientMainRegressionCheck exercita as formas curta e completa com RMI e TCP reais.
+
+## Parâmetros completos pelo cliente
+
+A forma curta continua disponível e usa S0=100, K=100, taxa=0,05,
+volatilidade=0,20 e prazo=1 ano. Para informar toda a opção, use esta ordem:
+modo, preço inicial, preço de exercício, taxa anual livre de risco,
+volatilidade anual, prazo em anos, trajetórias e semente.
+
+    java -cp target/classes br.uneb.montecarlo.client.ClientMain 127.0.0.1 1099 submit DYNAMIC 120 110 0.04 0.35 2 1000000 123
+
+Números decimais usam ponto. Os modos de submissão são SEQUENTIAL, STATIC,
+DYNAMIC e OPENCL. Valores inválidos são rejeitados antes de abrir a conexão
+RMI. O modo OPENCL requer dispositivo compatível com FP64.
+
+## Resiliência verificada
+
+NetworkResilienceCheck acompanha uma tarefa com 16 assinantes TCP
+simultâneos, envia uma requisição inválida e desconecta outro assinante
+após receber o primeiro estado. Os clientes restantes recebem o resultado.
+Em cenário separado, fecha o servidor TCP durante uma assinatura: o
+cliente observa erro de I/O, e o encerramento do coordenador cancela a
+tarefa ativa. O teste não simula perda da rede física entre máquinas.

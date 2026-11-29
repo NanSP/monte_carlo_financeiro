@@ -9,8 +9,8 @@ Esta lista segue a proposta do Tema 6 da AV3. Cada etapa deve terminar com uma d
 5. [x] **Cliente e servidor.** Submissão por Java RMI; acompanhamento do progresso por socket TCP; resultado final e cancelamento acessíveis ao cliente. Testar múltiplos clientes simultâneos.
 6. [x] **MPJ Express.** Distribui blocos por rank, usa Bcast e Send/Recv e faz redução ordenada no rank 0. A comparação exata passou nos dispositivos multicore e niodev, com três processos separados na mesma máquina. Se a equipe tiver cinco integrantes, executar também em duas máquinas do laboratório.
 7. [x] **OpenCL.** O núcleo OpenCL C e a integração Java/JOCL foram implementados e testados em GPU AMD. A CI está configurada para PoCL/CPU; execução confirmada no GitHub com PoCL/CPU.
-8. [ ] **Validação e apresentação.** Rodar a entrada grande sugerida, verificar resultados e intervalos de confiança, ampliar a tabela de tempos/speedup/eficiência e preparar scripts de demonstração e instruções de execução.
+8. [x] **Validação e apresentação local.** Rodada de 100 milhões de trajetórias verificada nas quatro famílias, CSV e tabela ampliados em docs/benchmark.md e roteiro em docs/demo.md.
 
-## Próxima etapa
+## Pendências condicionais
 
-A esteira PoCL/CPU e niodev foi confirmada no GitHub. A tabela local das quatro famílias, o CSV e o script de reprodução estão em docs/benchmark.md. Próximo passo: ampliar o cliente de linha de comando; depois medir a entrada grande e executar MPJ entre máquinas, se necessário.
+Executar MPJ entre duas máquinas do laboratório caso a equipe tenha cinco integrantes. Ensaios prolongados e falhas físicas de rede exigem o ambiente de laboratório. A validação local de 100 milhões e o roteiro de demonstração estão concluídos.

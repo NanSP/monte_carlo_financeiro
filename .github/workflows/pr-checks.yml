@@ -57,6 +57,9 @@ jobs:
       - name: Check coordinator lifecycle
         run: java -cp "$TEST_CP" br.uneb.montecarlo.CoordinatorCheck
 
+      - name: Check coordinator stress and shutdown
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.CoordinatorStressCheck
+
       - name: Check MPJ partition and block state
         run: java -cp "$TEST_CP" br.uneb.montecarlo.MpjUnitCheck
 
@@ -114,8 +117,17 @@ jobs:
       - name: Check OpenCL regression
         run: java -cp "$TEST_CP" br.uneb.montecarlo.OpenClRegressionCheck
 
+      - name: Check client CLI unit cases
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.client.ClientMainUnitCheck
+
+      - name: Check client CLI regression
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.client.ClientMainRegressionCheck
+
       - name: Check RMI and TCP integration
         run: java -cp "$TEST_CP" br.uneb.montecarlo.NetworkCheck
+
+      - name: Check TCP resilience
+        run: java -cp "$TEST_CP" br.uneb.montecarlo.NetworkResilienceCheck
 
       - name: Check benchmark command
         run: java -cp "$TEST_CP" br.uneb.montecarlo.BenchmarkMain 8193 4 1 42
