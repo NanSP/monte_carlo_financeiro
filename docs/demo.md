@@ -43,3 +43,12 @@ O script comparativo usa MPJ multicore. Para verificar o modo niodev com
 processos separados, execute a etapa correspondente da esteira ou siga
 docs/distributed.md para configurar máquinas e daemons. O modo OPENCL do
 cliente requer runtime OpenCL com FP64; a esteira usa PoCL/CPU.
+
+## 5. Mostrar as interfaces
+
+Abra dois terminais PowerShell. No primeiro, execute
+.\scripts\run-desktop.ps1 -Role servidor e clique em Iniciar servidor.
+No segundo, execute .\scripts\run-desktop.ps1 -Role cliente, confira os
+parâmetros do formulário e clique em Enviar simulação. O cliente mostra o
+progresso e o resultado; o servidor mostra os dados recebidos e o estado
+atual da tarefa. Detalhes em docs/interface.md.

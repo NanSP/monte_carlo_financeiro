@@ -10,6 +10,7 @@ Esta lista segue a proposta do Tema 6 da AV3. Cada etapa deve terminar com uma d
 6. [x] **MPJ Express.** Distribui blocos por rank, usa Bcast e Send/Recv e faz redução ordenada no rank 0. A comparação exata passou nos dispositivos multicore e niodev, com três processos separados na mesma máquina. Se a equipe tiver cinco integrantes, executar também em duas máquinas do laboratório.
 7. [x] **OpenCL.** O núcleo OpenCL C e a integração Java/JOCL foram implementados e testados em GPU AMD. A CI está configurada para PoCL/CPU; execução confirmada no GitHub com PoCL/CPU.
 8. [x] **Validação e apresentação local.** Rodada de 100 milhões de trajetórias verificada nas quatro famílias, CSV e tabela ampliados em docs/benchmark.md e roteiro em docs/demo.md.
+9. [x] **Interfaces de desktop.** Cliente Swing coleta dados, envia por RMI e mostra progresso TCP; servidor Swing exibe parâmetros e avanço das tarefas. Consulte docs/interface.md.
 
 ## Pendências condicionais
 

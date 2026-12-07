@@ -1,5 +1,8 @@
 package br.uneb.montecarlo.coordinator;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
@@ -13,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.ConcurrentHashMap;
 
+import br.uneb.montecarlo.api.EngineMode;
 import br.uneb.montecarlo.model.OptionParameters;
 import br.uneb.montecarlo.model.PriceEstimate;
 import br.uneb.montecarlo.simulation.PricingEngine;
@@ -35,11 +39,16 @@ public final class JobCoordinator implements AutoCloseable {
 
     /** Submits a validated task or rejects it immediately when the queue is full. */
     public UUID submit(OptionParameters parameters, PricingEngine engine) {
+        return submit(parameters, engine, null);
+    }
+
+    /** Associates a remotely selected calculation mode with a task. */
+    public UUID submit(OptionParameters parameters, PricingEngine engine, EngineMode mode) {
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(engine, "engine");
         synchronized (lifecycleLock) {
             if (closed) throw new IllegalStateException("coordinator is closed");
-            Job job = new Job(UUID.randomUUID(), parameters);
+            Job job = new Job(UUID.randomUUID(), parameters, mode);
             job.future = new FutureTask<>(() -> {
                 runJob(job, engine);
                 return null;
@@ -55,6 +64,16 @@ public final class JobCoordinator implements AutoCloseable {
             }
             return job.id;
         }
+    }
+
+    /** Returns immutable task views for local monitoring; concurrent updates may appear next refresh. */
+    public List<JobDetails> listJobs() {
+        List<JobDetails> views = new ArrayList<>();
+        for (Job job : jobs.values()) {
+            views.add(new JobDetails(job.parameters, snapshotOf(job), job.mode));
+        }
+        views.sort(Comparator.comparing(view -> view.snapshot().id()));
+        return List.copyOf(views);
     }
 
     public JobSnapshot snapshot(UUID id) {
@@ -196,6 +215,7 @@ public final class JobCoordinator implements AutoCloseable {
     private static final class Job {
         final UUID id;
         final OptionParameters parameters;
+        final EngineMode mode;
         FutureTask<Void> future;
         JobStatus status = JobStatus.QUEUED;
         long completed;
@@ -203,9 +223,10 @@ public final class JobCoordinator implements AutoCloseable {
         PriceEstimate result;
         String error;
 
-        Job(UUID id, OptionParameters parameters) {
+        Job(UUID id, OptionParameters parameters, EngineMode mode) {
             this.id = id;
             this.parameters = parameters;
+            this.mode = mode;
         }
     }
 }

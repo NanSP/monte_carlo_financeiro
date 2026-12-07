@@ -53,7 +53,7 @@ public final class PricingServiceImpl extends UnicastRemoteObject implements Pri
             case DYNAMIC -> dynamicEngine;
             case OPENCL -> openClEngine;
         };
-        return coordinator.submit(parameters, engine);
+        return coordinator.submit(parameters, engine, mode);
     }
 
     @Override

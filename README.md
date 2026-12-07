@@ -10,6 +10,18 @@ Cada trajetória simula o preço da opção no vencimento. A média dos pagament
 
 O cliente de linha de comando aceita todos os parâmetros da opção e preserva a forma curta com valores padrão. A API RMI recebe os mesmos parâmetros. Não há transferência de arquivos: neste tema, a entrada atual é pequena e o socket TCP é usado para acompanhar o andamento, conforme a alternativa prevista no requisito.
 
+## Interfaces de desktop
+
+O cliente Swing recebe os parâmetros da opção, envia a tarefa por RMI e mostra o progresso recebido por TCP, a estimativa parcial e o resultado. O painel do servidor inicia os serviços e mostra os parâmetros, o modo e o avanço das tarefas. Instruções e limites estão em docs/interface.md.
+
+Abra em dois terminais PowerShell:
+
+    .\scripts\run-desktop.ps1 -Role servidor
+
+    .\scripts\run-desktop.ps1 -Role cliente
+
+Execute os comandos na pasta do projeto. O script também procura o Maven instalado pelo Maven Wrapper quando ele não está no PATH.
+
 ## Atendimento aos requisitos gerais
 
 | Item | Situação | Evidência e adaptação necessária |
@@ -37,13 +49,13 @@ Requer JDK 17 ou superior. O POM resolve MPJ e JOCL automaticamente; para execut
 
     mvn verify
 
-Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck, ClientMainUnitCheck, ClientMainRegressionCheck, NetworkCheck, CoordinatorStressCheck e NetworkResilienceCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
+Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck, ClientMainUnitCheck, ClientMainRegressionCheck, NetworkCheck, CoordinatorStressCheck, NetworkResilienceCheck, DesktopInputUnitCheck, ServerOverviewUnitCheck e DesktopFlowRegressionCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
 
 No Windows, para gerar CSV com tempo mediano, speedup e eficiência:
 
     .\scripts\benchmark.ps1 -Trajectories 1000000 -Workers 4 -Repetitions 5
 
-Veja docs/benchmark.md para a metodologia e a tabela de 100 milhões, docs/demo.md para o roteiro de apresentação e docs/distributed.md para MPJ e OpenCL. Para iniciar o servidor e usar o cliente, veja docs/network.md. O plano de evolução está em docs/evolucao.md.
+Veja docs/interface.md para as janelas, docs/benchmark.md para a metodologia e a tabela de 100 milhões, docs/demo.md para o roteiro de apresentação e docs/distributed.md para MPJ e OpenCL. Para iniciar o servidor e usar o cliente, veja docs/network.md. O plano de evolução está em docs/evolucao.md.
 
 ## Próximas adaptações
 
@@ -51,3 +63,4 @@ Veja docs/benchmark.md para a metodologia e a tabela de 100 milhões, docs/demo.
 2. Tabela comparativa das quatro famílias concluída em docs/benchmark.md, com script e CSV local.
 3. Cliente de linha de comando ampliado para receber todos os parâmetros, com testes unitário e de regressão.
 4. Checks de carga, desconexão TCP, cancelamento e encerramento incluídos na CI. A medição local de 100 milhões e o roteiro de demonstração estão concluídos; ensaios prolongados e entre máquinas permanecem condicionais ao ambiente de laboratório.
+5. Interfaces Swing de cliente e servidor adicionadas; os dados da opção são informados no formulário e os testes headless integram a CI.

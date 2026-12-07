@@ -51,6 +51,11 @@ jobs:
             -Dmdep.outputFile=target/test-classpath.txt
           echo "TEST_CP=target/classes:target/test-classes:$(cat target/test-classpath.txt)" >> "$GITHUB_ENV"
 
+      - name: Check desktop launcher unit
+        run: pwsh -NoProfile -File src/test/scripts/desktop-launcher-unit.ps1
+
+      - name: Check desktop launcher regression
+        run: pwsh -NoProfile -File src/test/scripts/desktop-launcher-regression.ps1
       - name: Check pricing foundation
         run: java -cp "$TEST_CP" br.uneb.montecarlo.FoundationCheck
 
@@ -122,6 +127,15 @@ jobs:
 
       - name: Check client CLI regression
         run: java -cp "$TEST_CP" br.uneb.montecarlo.client.ClientMainRegressionCheck
+
+      - name: Check desktop input unit cases
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopInputUnitCheck
+
+      - name: Check server overview unit cases
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.ServerOverviewUnitCheck
+
+      - name: Check desktop RMI/TCP regression
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopFlowRegressionCheck
 
       - name: Check RMI and TCP integration
         run: java -cp "$TEST_CP" br.uneb.montecarlo.NetworkCheck
