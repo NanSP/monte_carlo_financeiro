@@ -1,0 +1,146 @@
+package br.uneb.montecarlo.ui;
+
+import java.math.BigDecimal;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import br.uneb.montecarlo.api.EngineMode;
+import br.uneb.montecarlo.model.OptionParameters;
+import br.uneb.montecarlo.simulation.sequential.SequentialPricingEngine;
+
+/** RMI/TCP regression for bounded CSV batches, output and cancellation. */
+public final class CsvBatchRegressionCheck {
+    private CsvBatchRegressionCheck() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        int rmiPort;
+        try (ServerSocket reserve = new ServerSocket(0)) {
+            rmiPort = reserve.getLocalPort();
+        }
+        Path input = Files.createTempFile("monte-carlo-batch-", ".csv");
+        Path output = input.resolveSibling(input.getFileName() + "-results.csv");
+        Path stressInput = Files.createTempFile("monte-carlo-stress-", ".csv");
+        Path stressOutput = stressInput.resolveSibling(stressInput.getFileName() + "-results.csv");
+        Path cancelInput = Files.createTempFile("monte-carlo-cancel-", ".csv");
+        Path cancelOutput = cancelInput.resolveSibling(cancelInput.getFileName() + "-results.csv");
+        BigDecimal exchange = new BigDecimal("5.20");
+        try (ServerController server = ServerController.start(rmiPort, 0, 0, 3, 4, 2)) {
+            StringBuilder csv = new StringBuilder(
+                    "S0;K;taxa;volatilidade;prazo;trajetorias;semente;modo\n");
+            for (int i = 0; i < 24; i++) {
+                csv.append(100 + i).append(";100;0,05;0,2;1;257;")
+                        .append(42 + i).append(';')
+                        .append(i % 2 == 0 ? "SEQUENTIAL" : "").append('\n');
+            }
+            csv.append("100;100;0,05;invalido;1;257;9;\n");
+            Files.writeString(input, csv, StandardCharsets.UTF_8);
+            AtomicInteger snapshots = new AtomicInteger();
+            BatchProcessor processor = new BatchProcessor("127.0.0.1", rmiPort,
+                    EngineMode.DYNAMIC, 4, exchange, ignored -> { },
+                    ignored -> snapshots.incrementAndGet());
+            var summary = processor.run(input, output);
+            check(summary.progress().total() == 25
+                    && summary.progress().finished() == 25
+                    && summary.progress().succeeded() == 24
+                    && summary.progress().failed() == 1
+                    && summary.progress().active() == 0
+                    && snapshots.get() > 0, "batch totals or TCP progress");
+            List<String> lines = Files.readAllLines(output, StandardCharsets.UTF_8);
+            check(lines.size() == 26, "one output row per input row");
+            SequentialPricingEngine sequential = new SequentialPricingEngine();
+            boolean invalidFound = false;
+            int successRows = 0;
+            for (String line : lines.subList(1, lines.size())) {
+                String[] fields = line.split(";", -1);
+                int sourceLine = Integer.parseInt(fields[0]);
+                if (sourceLine == 26) {
+                    invalidFound = "INVALID".equals(fields[2])
+                            && "5,2".equals(fields[7])
+                            && fields[8].isEmpty() && fields[9].isEmpty();
+                    continue;
+                }
+                check("SUCCEEDED".equals(fields[2]) && !fields[1].isEmpty(),
+                        "valid row did not succeed");
+                int index = sourceLine - 2;
+                OptionParameters parameters = new OptionParameters(
+                        100 + index, 100, 0.05, 0.2, 1, 257, 42 + index);
+                double expected = sequential.price(parameters).price();
+                double actual = Double.parseDouble(fields[3].replace(',', '.'));
+                check("5,2".equals(fields[7])
+                        && MoneyFormatter.brl(expected).equals(fields[8])
+                        && MoneyFormatter.usd(expected, exchange).equals(fields[9])
+                        && fields[10].startsWith("R$ ")
+                        && fields[11].startsWith("USD ")
+                        && fields[12].startsWith("R$ ")
+                        && fields[13].startsWith("USD "), "formatted currencies missing");
+                check(Math.abs(actual - expected) < 1e-10,
+                        "batch result differs from sequential reference");
+                successRows++;
+            }
+            check(invalidFound && successRows == 24 && server.jobs().isEmpty(),
+                    "invalid row or server cleanup");
+
+            try (var large = Files.newBufferedWriter(stressInput, StandardCharsets.UTF_8)) {
+                large.write("S0;K;taxa;volatilidade;prazo;trajetorias;semente\n");
+                for (int i = 0; i < 10_000; i++) {
+                    large.write("100;100;0,05;invalido;1;257;9\n");
+                }
+            }
+            AtomicInteger updates = new AtomicInteger();
+            var stressed = new BatchProcessor("127.0.0.1", rmiPort,
+                    EngineMode.DYNAMIC, 4, exchange, ignored -> updates.incrementAndGet())
+                    .run(stressInput, stressOutput);
+            check(stressed.progress().failed() == 10_000
+                    && stressed.progress().finished() == 10_000
+                    && updates.get() <= 1_005
+                    && Files.readAllLines(stressOutput, StandardCharsets.UTF_8).size() == 10_001
+                    && server.jobs().isEmpty(), "large CSV streamed incorrectly");
+            StringBuilder longCsv = new StringBuilder(
+                    "S0;K;taxa;volatilidade;prazo;trajetorias;semente\n");
+            for (int i = 0; i < 6; i++) {
+                longCsv.append("100;100;0,05;0,2;1;500000000;")
+                        .append(i).append('\n');
+            }
+            Files.writeString(cancelInput, longCsv, StandardCharsets.UTF_8);
+            CountDownLatch active = new CountDownLatch(1);
+            BatchProcessor cancellable = new BatchProcessor("127.0.0.1", rmiPort,
+                    EngineMode.SEQUENTIAL, 1, exchange, progress -> {
+                        if (progress.active() > 0) active.countDown();
+                    });
+            CompletableFuture<BatchProcessor.Summary> running = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return cancellable.run(cancelInput, cancelOutput);
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
+            check(active.await(10, TimeUnit.SECONDS), "batch did not start a task");
+            cancellable.cancel();
+            var cancelled = running.get(20, TimeUnit.SECONDS);
+            check(cancelled.progress().finished() == 6
+                    && cancelled.progress().cancelled() >= 5
+                    && Files.readAllLines(cancelOutput, StandardCharsets.UTF_8).size() == 7
+                    && server.jobs().isEmpty(), "batch cancellation lost rows or jobs");
+        } finally {
+            Files.deleteIfExists(input);
+            Files.deleteIfExists(output);
+            Files.deleteIfExists(stressInput);
+            Files.deleteIfExists(stressOutput);
+            Files.deleteIfExists(cancelInput);
+            Files.deleteIfExists(cancelOutput);
+        }
+        System.out.println("CSV batch regression checks passed.");
+    }
+
+    private static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+}

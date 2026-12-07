@@ -8,11 +8,11 @@ O cliente envia um pedido ao servidor por Java RMI. O pedido contém preço inic
 
 Cada trajetória simula o preço da opção no vencimento. A média dos pagamentos descontados produz o preço estimado; o sistema também calcula um intervalo de confiança de 95%. A versão sequencial é a referência. Duas versões com threads usam os mesmos índices de trajetória: STATIC reparte faixas fixas e DYNAMIC distribui blocos livres conforme as threads terminam. O resultado final é combinado na ordem dos blocos para permanecer reproduzível. Consulte docs/algorithm.md e docs/network.md.
 
-O cliente de linha de comando aceita todos os parâmetros da opção e preserva a forma curta com valores padrão. A API RMI recebe os mesmos parâmetros. Não há transferência de arquivos: neste tema, a entrada atual é pequena e o socket TCP é usado para acompanhar o andamento, conforme a alternativa prevista no requisito.
+O cliente de linha de comando aceita todos os parâmetros da opção e preserva a forma curta com valores padrão. A API RMI recebe os mesmos parâmetros. O CSV em lote é lido no cliente em fluxo; cada linha segue por RMI, sem enviar o arquivo inteiro ao servidor. O socket TCP acompanha o andamento das tarefas, conforme a alternativa prevista no requisito.
 
 ## Interfaces de desktop
 
-O cliente Swing recebe os parâmetros da opção, envia a tarefa por RMI e mostra o progresso recebido por TCP, a estimativa parcial e o resultado. O painel do servidor inicia os serviços e mostra os parâmetros, o modo e o avanço das tarefas. Instruções e limites estão em docs/interface.md.
+O cliente Swing recebe os parâmetros da opção, envia a tarefa por RMI e mostra o progresso recebido por TCP, a estimativa parcial e o resultado. O painel do servidor inicia os serviços e mostra os parâmetros, o modo, o avanço das tarefas e os valores em BRL e USD quando a cotação foi enviada. Instruções e limites estão em docs/interface.md.
 
 Abra em dois terminais PowerShell:
 
@@ -21,6 +21,8 @@ Abra em dois terminais PowerShell:
     .\scripts\run-desktop.ps1 -Role cliente
 
 Execute os comandos na pasta do projeto. O script também procura o Maven instalado pelo Maven Wrapper quando ele não está no PATH.
+
+A janela do cliente também importa CSV do Excel com uma simulação por linha. O processamento é limitado a um número configurável de tarefas simultâneas, mostra o avanço do lote e grava resultados em outro CSV. Preços e intervalos são exibidos em BRL e USD com uma cotação BRL por USD informada manualmente no cliente; o valor calculado continua em BRL. Consulte docs/interface.md para colunas e exemplo.
 
 ## Atendimento aos requisitos gerais
 
@@ -49,7 +51,7 @@ Requer JDK 17 ou superior. O POM resolve MPJ e JOCL automaticamente; para execut
 
     mvn verify
 
-Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck, ClientMainUnitCheck, ClientMainRegressionCheck, NetworkCheck, CoordinatorStressCheck, NetworkResilienceCheck, DesktopInputUnitCheck, ServerOverviewUnitCheck e DesktopFlowRegressionCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
+Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck, ClientMainUnitCheck, ClientMainRegressionCheck, NetworkCheck, CoordinatorStressCheck, NetworkResilienceCheck, DesktopInputUnitCheck, ServerOverviewUnitCheck, DesktopFlowRegressionCheck, CsvBatchUnitCheck, CsvBatchRegressionCheck e MoneyFormatterUnitCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
 
 No Windows, para gerar CSV com tempo mediano, speedup e eficiência:
 

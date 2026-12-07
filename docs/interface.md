@@ -24,28 +24,33 @@ alcançável do servidor e configure as portas conforme docs/network.md.
 
 ## Cliente
 
-O formulário coleta manualmente preço inicial, preço de exercício, taxa
-anual, volatilidade anual, prazo, número de trajetórias e semente. Também
-permite informar host, porta RMI e modo: SEQUENTIAL, STATIC, DYNAMIC ou
-OPENCL. Os valores são validados antes da conexão; números decimais usam
-ponto. Após o envio, a janela mostra UUID, estado, barra de progresso,
-estimativa parcial, preço final e intervalo de confiança de 95%. Os botões
-Cancelar e Liberar registro usam RMI. As chamadas de rede ocorrem fora da
-thread da janela.
+O formulário coleta preço inicial e preço de exercício em BRL, taxa anual,
+volatilidade anual, prazo, número de trajetórias e semente. Também permite
+informar host, porta RMI e modo: SEQUENTIAL, STATIC, DYNAMIC ou OPENCL.
+Os parâmetros da opção usam ponto decimal.
+
+Antes de enviar, informe a cotação em reais por 1 USD (por exemplo, 5,20);
+nesse campo são aceitos ponto ou vírgula. A janela mostra UUID, estado,
+progresso, estimativa parcial, preço final e intervalo de 95% em BRL e USD.
+A cotação fica fixa para aquela simulação. Cancelar e Liberar registro
+usam RMI. As chamadas de rede ocorrem fora da thread da janela.
 
 ## Servidor
 
 A janela configura portas, limite de tarefas simultâneas e capacidade da
 fila. Ao iniciar, mostra cada tarefa recebida com modo, parâmetros de
-entrada, progresso, estimativa parcial e resultado. A tabela é atualizada
-a cada meio segundo a partir de visões imutáveis do coordenador. Uma
-tarefa desaparece quando o cliente libera seu registro; ao parar o servidor,
-tarefas em andamento são canceladas.
+entrada, progresso, estimativa parcial e resultado em BRL. Quando o cliente
+informa a cotação, ela segue com a tarefa por RMI e o painel também mostra
+estimativas em USD. Clientes antigos que não enviam cotação aparecem sem USD.
+A conversão não altera o cálculo do servidor.
+A tabela é atualizada a cada meio segundo a partir de visões imutáveis
+do coordenador. Uma tarefa desaparece quando o cliente libera seu
+registro; ao parar o servidor, tarefas em andamento são canceladas.
 
 O modo MPJ permanece como execução distribuída separada, descrita em
 docs/distributed.md; a API RMI atual não o oferece como modo de tarefa.
-Esta interface recebe os dados pelo formulário. Importação de arquivos ou
-cotações externas não faz parte do fluxo atual.
+O cliente recebe dados pelo formulário ou por CSV local. Cotações externas
+não são consultadas automaticamente.
 
 ## Verificação
 
@@ -53,3 +58,52 @@ DesktopInputUnitCheck valida os campos e limites; ServerOverviewUnitCheck
 confere parâmetros e estados exibidos pelo servidor; DesktopFlowRegressionCheck
 executa submissão, progresso, resultado, cancelamento e liberação com RMI
 e TCP reais. A CI roda esses checks sem abrir janelas.
+
+## Planilhas CSV em lote
+
+Na janela do cliente, clique em Importar CSV em lote. Escolha o arquivo
+exportado pelo Excel, um caminho novo para os resultados e o número de
+simulações simultâneas (1 a 32; padrão 4). Informe a cotação manual em
+reais por 1 USD para o lote. Ela fica registrada em cada linha do resultado.
+O arquivo de entrada permanece no cliente. Cada linha válida é enviada
+como uma tarefa RMI independente; o progresso das tarefas usa TCP.
+A fila e o limite de simultaneidade do servidor continuam valendo.
+
+Exemplo em formato CSV do Excel em português, também disponível em
+examples/parametros-lote.csv:
+
+    S0;K;taxa;volatilidade;prazo;trajetorias;semente;modo
+    120;110;0,04;0,35;2;8193;123;DYNAMIC
+    100;100;0,05;0,20;1;1000000;42;SEQUENTIAL
+
+Há três arquivos maiores em examples/: parametros-lote-100.csv,
+parametros-lote-500.csv e parametros-lote-1000.csv. O número no nome é a
+quantidade de simulações, além do cabeçalho. Eles variam preços, taxa,
+volatilidade, prazo, trajetórias e semente; alternam os modos SEQUENTIAL,
+STATIC e DYNAMIC.
+
+As colunas podem usar os nomes Java initialPrice, strikePrice,
+annualRiskFreeRate, annualVolatility, maturityYears, trajectories,
+seed, mode, ou os nomes portugueses do exemplo. A coluna modo é
+opcional; nesse caso vale o modo selecionado na janela principal. CSV com
+vírgulas e números decimais com ponto também é aceito. Arquivos UTF-8 com
+marcador BOM e a linha sep=; do Excel são aceitos. Não use separador de
+milhar nem campos com quebras de linha.
+
+O cliente conta as linhas em uma primeira leitura, processa o arquivo em
+fluxo e mantém no máximo o número escolhido de tarefas em andamento.
+A janela mostra o avanço das linhas e o progresso TCP de uma tarefa ativa.
+O resultado é gravado à medida que cada tarefa termina, sem guardar a
+planilha inteira na memória. O CSV de saída usa ponto e vírgula e informa
+linha original, UUID, estado, preço e intervalo numéricos em BRL, erro,
+cotação e versões monetárias formatadas em BRL e USD. A ordem de conclusão
+pode diferir da ordem de entrada; use a coluna linha para associar
+resultados. Linhas inválidas são registradas como INVALID.
+
+A conversão divide cada valor em BRL pela cotação informada. Valores
+monetários são exibidos com duas casas decimais; as colunas numéricas
+originais preservam a precisão da simulação. A cotação não é buscada
+automaticamente. A saída precisa ter um nome novo: um arquivo existente
+não é sobrescrito. Cancelar o lote interrompe as tarefas ativas e marca
+as linhas válidas ainda não enviadas como CANCELLED; linhas inválidas
+permanecem INVALID.

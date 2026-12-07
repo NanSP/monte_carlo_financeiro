@@ -12,6 +12,10 @@ Esta lista segue a proposta do Tema 6 da AV3. Cada etapa deve terminar com uma d
 8. [x] **Validação e apresentação local.** Rodada de 100 milhões de trajetórias verificada nas quatro famílias, CSV e tabela ampliados em docs/benchmark.md e roteiro em docs/demo.md.
 9. [x] **Interfaces de desktop.** Cliente Swing coleta dados, envia por RMI e mostra progresso TCP; servidor Swing exibe parâmetros e avanço das tarefas. Consulte docs/interface.md.
 
+10. [x] **CSV em lote.** Importação do Excel com leitura em fluxo, concorrência limitada, progresso, cancelamento e resultados por linha. Testes unitário e de regressão estão na CI; consulte docs/interface.md.
+
+11. [x] **Moedas nos resultados.** Preços e intervalos em BRL e USD, com cotação BRL por USD informada no cliente e registrada na saída CSV. O cálculo original permanece em BRL.
+
 ## Pendências condicionais
 
 Executar MPJ entre duas máquinas do laboratório caso a equipe tenha cinco integrantes. Ensaios prolongados e falhas físicas de rede exigem o ambiente de laboratório. A validação local de 100 milhões e o roteiro de demonstração estão concluídos.

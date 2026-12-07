@@ -6,7 +6,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.util.List;
-import java.util.Locale;
+import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 
@@ -27,7 +27,6 @@ import javax.swing.WindowConstants;
 
 import br.uneb.montecarlo.api.EngineMode;
 import br.uneb.montecarlo.coordinator.JobSnapshot;
-import br.uneb.montecarlo.model.PriceEstimate;
 
 /** Desktop client for RMI submission and TCP progress. */
 public final class ClientWindow extends JFrame {
@@ -41,9 +40,11 @@ public final class ClientWindow extends JFrame {
     private final JTextField years = new JTextField("1", 10);
     private final JTextField trajectories = new JTextField("1000000", 10);
     private final JTextField seed = new JTextField("42", 10);
+    private final JTextField brlPerUsd = new JTextField("", 10);
     private final JButton submit = new JButton("Enviar simulação");
     private final JButton cancel = new JButton("Cancelar");
     private final JButton forget = new JButton("Liberar registro");
+    private final JButton importCsv = new JButton("Importar CSV em lote");
     private final JProgressBar progress = new JProgressBar(0, 100);
     private final JLabel status = new JLabel("Aguardando envio");
     private final JLabel jobId = new JLabel("—");
@@ -52,6 +53,7 @@ public final class ClientWindow extends JFrame {
     private final JLabel interval = new JLabel("—");
     private final JTextArea events = new JTextArea(5, 45);
     private ClientRequest submittedRequest;
+    private BigDecimal submittedBrlPerUsd;
     private UUID activeJob;
     private JobSnapshot lastShown;
     private long submissionVersion;
@@ -68,13 +70,14 @@ public final class ClientWindow extends JFrame {
         addField(form, row++, "Servidor", host);
         addField(form, row++, "Porta RMI", port);
         addField(form, row++, "Modo de cálculo", mode);
-        addField(form, row++, "Preço inicial (S0)", initialPrice);
-        addField(form, row++, "Preço de exercício (K)", strikePrice);
+        addField(form, row++, "Preço inicial em BRL (S0)", initialPrice);
+        addField(form, row++, "Preço de exercício em BRL (K)", strikePrice);
         addField(form, row++, "Taxa anual livre de risco", rate);
         addField(form, row++, "Volatilidade anual", volatility);
         addField(form, row++, "Prazo em anos", years);
         addField(form, row++, "Trajetórias", trajectories);
         addField(form, row++, "Semente", seed);
+        addField(form, row++, "Cotação (R$ por 1 USD)", brlPerUsd);
         add(form, BorderLayout.WEST);
 
         JPanel output = new JPanel(new GridBagLayout());
@@ -82,8 +85,8 @@ public final class ClientWindow extends JFrame {
         addField(output, 0, "ID da tarefa", jobId);
         addField(output, 1, "Estado", status);
         addField(output, 2, "Estimativa parcial", partial);
-        addField(output, 3, "Preço final", result);
-        addField(output, 4, "Intervalo de 95%", interval);
+        addField(output, 3, "Preço final (BRL / USD)", result);
+        addField(output, 4, "Intervalo de 95% (BRL / USD)", interval);
         GridBagConstraints bar = constraints(0, 5);
         bar.gridwidth = 2;
         bar.fill = GridBagConstraints.HORIZONTAL;
@@ -103,6 +106,7 @@ public final class ClientWindow extends JFrame {
         actions.add(submit);
         actions.add(cancel);
         actions.add(forget);
+        actions.add(importCsv);
         cancel.setEnabled(false);
         forget.setEnabled(false);
         add(actions, BorderLayout.SOUTH);
@@ -110,6 +114,9 @@ public final class ClientWindow extends JFrame {
         submit.addActionListener(ignored -> submit());
         cancel.addActionListener(ignored -> cancel());
         forget.addActionListener(ignored -> forget());
+        importCsv.addActionListener(ignored -> new BatchWindow(host.getText(),
+                port.getText(), (EngineMode) mode.getSelectedItem(),
+                brlPerUsd.getText()).setVisible(true));
         mode.setSelectedItem(EngineMode.DYNAMIC);
         pack();
         setLocationRelativeTo(null);
@@ -134,7 +141,9 @@ public final class ClientWindow extends JFrame {
 
     private void submit() {
         ClientRequest request;
+        BigDecimal exchange;
         try {
+            exchange = MoneyFormatter.parseBrlPerUsd(brlPerUsd.getText());
             request = ClientRequest.parse(host.getText(), port.getText(),
                     ((EngineMode) mode.getSelectedItem()).name(), initialPrice.getText(),
                     strikePrice.getText(), rate.getText(), volatility.getText(),
@@ -144,6 +153,7 @@ public final class ClientWindow extends JFrame {
             return;
         }
         submittedRequest = request;
+        submittedBrlPerUsd = exchange;
         long version = ++submissionVersion;
         activeJob = null;
         lastShown = null;
@@ -156,11 +166,13 @@ public final class ClientWindow extends JFrame {
         partial.setText("—");
         result.setText("—");
         interval.setText("—");
-        events.setText("Entrada: " + request.parameters() + System.lineSeparator());
+        events.setText("Entrada: " + request.parameters() + System.lineSeparator()
+                + "Cotação: 1 USD = R$ " + MoneyFormatter.rateForCsv(exchange)
+                + System.lineSeparator());
         new SwingWorker<JobSnapshot, JobSnapshot>() {
             @Override
             protected JobSnapshot doInBackground() throws Exception {
-                return ClientSession.submitAndWatch(request,
+                return ClientSession.submitAndWatch(request, exchange,
                         id -> SwingUtilities.invokeLater(() -> {
                             if (version != submissionVersion) return;
                             activeJob = id;
@@ -200,15 +212,17 @@ public final class ClientWindow extends JFrame {
         progress.setValue((int) Math.round(100.0 * snapshot.progress()));
         status.setText(snapshot.status().name());
         if (snapshot.partialEstimate() != null) {
-            partial.setText(price(snapshot.partialEstimate()));
+            partial.setText(MoneyFormatter.both(snapshot.partialEstimate().price(),
+                    submittedBrlPerUsd));
         }
         if (snapshot.status().isTerminal()) {
             cancel.setEnabled(false);
             forget.setEnabled(activeJob != null);
             if (snapshot.result() != null) {
-                result.setText(price(snapshot.result()));
-                interval.setText(String.format(Locale.forLanguageTag("pt-BR"),
-                        "%.6f a %.6f", snapshot.result().lower95(), snapshot.result().upper95()));
+                result.setText(MoneyFormatter.both(snapshot.result().price(),
+                        submittedBrlPerUsd));
+                interval.setText(MoneyFormatter.interval(snapshot.result().lower95(),
+                        snapshot.result().upper95(), submittedBrlPerUsd));
             }
             events.append("Final: " + snapshot.status()
                     + (snapshot.error() == null ? "" : " • " + snapshot.error())
@@ -272,9 +286,6 @@ public final class ClientWindow extends JFrame {
         }.execute();
     }
 
-    private static String price(PriceEstimate estimate) {
-        return String.format(Locale.forLanguageTag("pt-BR"), "%.6f", estimate.price());
-    }
 
     private void showError(Throwable failure) {
         JOptionPane.showMessageDialog(this, failure.getMessage(),

@@ -4,6 +4,9 @@ O controle usa Java RMI e o progresso usa TCP. O servidor mantém uma fila limit
 usa UUID para identificar cada tarefa. O RMI expõe `submit`, `snapshot`, `cancel`,
 `forget` e `progressPort`. Os modos disponíveis são SEQUENTIAL, STATIC, DYNAMIC e OPENCL. O modo OPENCL
 requer um dispositivo com suporte a FP64. A submissão rejeita tarefas quando a fila está cheia.
+O cliente desktop usa a sobrecarga submit com a cotação manual BRL por USD.
+A cotação acompanha a tarefa como metadado para exibição no servidor;
+o cálculo permanece em BRL. A forma antiga de submit continua disponível.
 
 ## Executar
 

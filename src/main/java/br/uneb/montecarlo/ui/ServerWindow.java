@@ -5,6 +5,7 @@ import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
@@ -40,8 +41,9 @@ public final class ServerWindow extends JFrame {
     private final JLabel status = new JLabel("Servidor parado");
     private final JLabel totals = new JLabel("Nenhuma tarefa recebida");
     private final DefaultTableModel model = new DefaultTableModel(new Object[] {
-            "ID", "Estado", "Progresso", "Modo", "S0", "K", "Taxa", "Volatilidade",
-            "Prazo", "Trajetórias", "Semente", "Estimativa parcial", "Preço final"
+            "ID", "Estado", "Progresso", "Modo", "S0 (BRL)", "K (BRL)", "Taxa", "Volatilidade",
+            "Prazo", "Trajetórias", "Semente", "Estimativa parcial (BRL)", "Preço final (BRL)",
+            "Cotação (BRL/USD)", "Estimativa parcial (USD)", "Preço final (USD)"
     }, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
@@ -205,9 +207,13 @@ public final class ServerWindow extends JFrame {
                     snapshot.id(), snapshot.status(),
                     String.format(Locale.ROOT, "%.1f%%", 100 * snapshot.progress()),
                     job.mode() == null ? "—" : job.mode(),
-                    p.initialPrice(), p.strikePrice(), p.annualRiskFreeRate(),
+                    MoneyFormatter.brl(p.initialPrice()), MoneyFormatter.brl(p.strikePrice()),
+                    p.annualRiskFreeRate(),
                     p.annualVolatility(), p.maturityYears(), p.trajectories(), p.seed(),
-                    price(snapshot.partialEstimate()), price(snapshot.result())
+                    price(snapshot.partialEstimate()), price(snapshot.result()),
+                    job.brlPerUsd() == null ? "—" : MoneyFormatter.rateForCsv(job.brlPerUsd()),
+                    priceUsd(snapshot.partialEstimate(), job.brlPerUsd()),
+                    priceUsd(snapshot.result(), job.brlPerUsd())
             });
         }
         totals.setText("Recebidas: " + jobs.size() + "  •  Na fila: " + queued
@@ -215,10 +221,13 @@ public final class ServerWindow extends JFrame {
     }
 
     private static String price(PriceEstimate estimate) {
-        return estimate == null ? "—"
-                : String.format(Locale.forLanguageTag("pt-BR"), "%.6f", estimate.price());
+        return estimate == null ? "—" : MoneyFormatter.brl(estimate.price());
     }
 
+    private static String priceUsd(PriceEstimate estimate, BigDecimal brlPerUsd) {
+        return estimate == null || brlPerUsd == null ? "—"
+                : MoneyFormatter.usd(estimate.price(), brlPerUsd);
+    }
     private void showError(Throwable failure) {
         JOptionPane.showMessageDialog(this, failure.getMessage(),
                 "Erro", JOptionPane.ERROR_MESSAGE);

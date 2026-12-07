@@ -1,5 +1,6 @@
 package br.uneb.montecarlo.ui;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -44,11 +45,13 @@ public final class ServerOverviewUnitCheck {
             }
         };
         try (JobCoordinator coordinator = new JobCoordinator(1, 2)) {
-            UUID id = coordinator.submit(input, engine, EngineMode.DYNAMIC);
+            BigDecimal exchange = new BigDecimal("5.20");
+            UUID id = coordinator.submit(input, engine, EngineMode.DYNAMIC, exchange);
             check(entered.await(5, TimeUnit.SECONDS), "job did not publish progress");
             List<JobDetails> running = coordinator.listJobs();
             check(running.size() == 1 && running.get(0).parameters().equals(input)
                     && running.get(0).mode() == EngineMode.DYNAMIC
+                    && exchange.equals(running.get(0).brlPerUsd())
                     && running.get(0).snapshot().id().equals(id)
                     && running.get(0).snapshot().status() == JobStatus.RUNNING
                     && running.get(0).snapshot().completedTrajectories() == 2,
@@ -64,6 +67,12 @@ public final class ServerOverviewUnitCheck {
                     "job did not finish");
             check(coordinator.listJobs().get(0).snapshot().status() == JobStatus.SUCCEEDED,
                     "server view missed the result");
+            try {
+                coordinator.submit(input, engine, EngineMode.DYNAMIC, BigDecimal.ZERO);
+                throw new AssertionError("nonpositive rate was accepted");
+            } catch (IllegalArgumentException expected) {
+                // Invalid currency metadata must not create a job.
+            }
             check(coordinator.forget(id) && coordinator.listJobs().isEmpty(),
                     "forgotten job remained visible");
         } finally {

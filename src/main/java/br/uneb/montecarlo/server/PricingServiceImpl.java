@@ -1,5 +1,6 @@
 package br.uneb.montecarlo.server;
 
+import java.math.BigDecimal;
 import java.rmi.RemoteException;
 import java.rmi.server.UnicastRemoteObject;
 import java.util.Objects;
@@ -41,6 +42,20 @@ public final class PricingServiceImpl extends UnicastRemoteObject implements Pri
 
     @Override
     public UUID submit(OptionParameters parameters, EngineMode mode) {
+        return submitValidated(parameters, mode, null);
+    }
+
+    @Override
+    public UUID submit(OptionParameters parameters, EngineMode mode, BigDecimal brlPerUsd) {
+        Objects.requireNonNull(brlPerUsd, "brlPerUsd");
+        if (brlPerUsd.signum() <= 0) {
+            throw new IllegalArgumentException("BRL per USD rate must be positive");
+        }
+        return submitValidated(parameters, mode, brlPerUsd);
+    }
+
+    private UUID submitValidated(OptionParameters parameters, EngineMode mode,
+            BigDecimal brlPerUsd) {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(parameters, "parameters");
         // Record deserialization bypasses its constructor; validate untrusted RMI input again.
@@ -53,7 +68,7 @@ public final class PricingServiceImpl extends UnicastRemoteObject implements Pri
             case DYNAMIC -> dynamicEngine;
             case OPENCL -> openClEngine;
         };
-        return coordinator.submit(parameters, engine, mode);
+        return coordinator.submit(parameters, engine, mode, brlPerUsd);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package br.uneb.montecarlo.coordinator;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -44,11 +45,19 @@ public final class JobCoordinator implements AutoCloseable {
 
     /** Associates a remotely selected calculation mode with a task. */
     public UUID submit(OptionParameters parameters, PricingEngine engine, EngineMode mode) {
+        return submit(parameters, engine, mode, null);
+    }
+
+    public UUID submit(OptionParameters parameters, PricingEngine engine, EngineMode mode,
+            BigDecimal brlPerUsd) {
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(engine, "engine");
+        if (brlPerUsd != null && brlPerUsd.signum() <= 0) {
+            throw new IllegalArgumentException("BRL per USD rate must be positive");
+        }
         synchronized (lifecycleLock) {
             if (closed) throw new IllegalStateException("coordinator is closed");
-            Job job = new Job(UUID.randomUUID(), parameters, mode);
+            Job job = new Job(UUID.randomUUID(), parameters, mode, brlPerUsd);
             job.future = new FutureTask<>(() -> {
                 runJob(job, engine);
                 return null;
@@ -70,7 +79,7 @@ public final class JobCoordinator implements AutoCloseable {
     public List<JobDetails> listJobs() {
         List<JobDetails> views = new ArrayList<>();
         for (Job job : jobs.values()) {
-            views.add(new JobDetails(job.parameters, snapshotOf(job), job.mode));
+            views.add(new JobDetails(job.parameters, snapshotOf(job), job.mode, job.brlPerUsd));
         }
         views.sort(Comparator.comparing(view -> view.snapshot().id()));
         return List.copyOf(views);
@@ -216,6 +225,7 @@ public final class JobCoordinator implements AutoCloseable {
         final UUID id;
         final OptionParameters parameters;
         final EngineMode mode;
+        final BigDecimal brlPerUsd;
         FutureTask<Void> future;
         JobStatus status = JobStatus.QUEUED;
         long completed;
@@ -223,10 +233,11 @@ public final class JobCoordinator implements AutoCloseable {
         PriceEstimate result;
         String error;
 
-        Job(UUID id, OptionParameters parameters, EngineMode mode) {
+        Job(UUID id, OptionParameters parameters, EngineMode mode, BigDecimal brlPerUsd) {
             this.id = id;
             this.parameters = parameters;
             this.mode = mode;
+            this.brlPerUsd = brlPerUsd;
         }
     }
 }

@@ -1,5 +1,6 @@
 package br.uneb.montecarlo.ui;
 
+import java.math.BigDecimal;
 import java.net.ServerSocket;
 import java.rmi.registry.LocateRegistry;
 import java.util.ArrayList;
@@ -28,7 +29,8 @@ public final class DesktopFlowRegressionCheck {
                     "DYNAMIC", "120", "110", "0.04", "0.35", "2", "8193", "123");
             List<JobSnapshot> updates = new ArrayList<>();
             UUID[] submitted = new UUID[1];
-            JobSnapshot finalState = ClientSession.submitAndWatch(request,
+            BigDecimal exchange = new BigDecimal("5.20");
+            JobSnapshot finalState = ClientSession.submitAndWatch(request, exchange,
                     id -> submitted[0] = id, updates::add);
             check(submitted[0] != null && !updates.isEmpty()
                     && finalState.id().equals(submitted[0])
@@ -41,8 +43,13 @@ public final class DesktopFlowRegressionCheck {
             var jobs = server.jobs();
             check(jobs.size() == 1 && jobs.get(0).parameters().equals(request.parameters())
                     && jobs.get(0).mode() == EngineMode.DYNAMIC
+                    && exchange.equals(jobs.get(0).brlPerUsd())
                     && jobs.get(0).snapshot().equals(finalState),
                     "server window data differs from submitted RMI task");
+            check(MoneyFormatter.both(finalState.result().price(), exchange).contains("USD ")
+                    && MoneyFormatter.interval(finalState.result().lower95(),
+                            finalState.result().upper95(), exchange).contains("R$ "),
+                    "single result missing currency display");
             check(!ClientSession.cancel(request.host(), request.rmiPort(), submitted[0]),
                     "completed job accepted cancellation");
             check(ClientSession.forget(request.host(), request.rmiPort(), submitted[0])
@@ -50,6 +57,12 @@ public final class DesktopFlowRegressionCheck {
 
             PricingService remote = (PricingService) LocateRegistry
                     .getRegistry(request.host(), rmiPort).lookup(PricingService.NAME);
+            try {
+                remote.submit(request.parameters(), EngineMode.DYNAMIC, BigDecimal.ZERO);
+                throw new AssertionError("RMI accepted a zero exchange rate");
+            } catch (IllegalArgumentException expected) {
+                // Invalid rate is rejected by the server.
+            }
             UUID cancelled = remote.submit(new OptionParameters(
                     100, 100, 0.05, 0.2, 1, 500_000_000, 7), EngineMode.SEQUENTIAL);
             check(ClientSession.cancel(request.host(), request.rmiPort(), cancelled),
