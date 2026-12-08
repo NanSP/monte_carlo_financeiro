@@ -42,9 +42,11 @@ public final class BatchWindow extends JFrame {
     private final JButton start = new JButton("Processar CSV");
     private final JButton cancel = new JButton("Cancelar lote");
     private final JButton openOutput = new JButton("Abrir resultados");
+    private final JButton openReport = new JButton("Abrir relatório");
     private final EngineMode defaultMode;
     private BatchProcessor active;
     private Path lastOutput;
+    private Path lastReport;
 
     public BatchWindow(String initialHost, String initialPort, EngineMode defaultMode,
             String initialBrlPerUsd) {
@@ -83,7 +85,7 @@ public final class BatchWindow extends JFrame {
         fields.add(cancel);
         fields.add(new JLabel());
         fields.add(openOutput);
-        fields.add(new JLabel());
+        fields.add(openReport);
         add(new JScrollPane(fields), BorderLayout.CENTER);
 
         JPanel status = new JPanel(new BorderLayout());
@@ -95,6 +97,7 @@ public final class BatchWindow extends JFrame {
         add(status, BorderLayout.SOUTH);
         cancel.setEnabled(false);
         openOutput.setEnabled(false);
+        openReport.setEnabled(false);
         getRootPane().setDefaultButton(start);
         progress.getAccessibleContext().setAccessibleName("Progresso do lote CSV");
         brlPerUsd.setToolTipText("Cotação manual: reais por 1 dólar, por exemplo 5,20.");
@@ -104,6 +107,7 @@ public final class BatchWindow extends JFrame {
         start.addActionListener(ignored -> start());
         cancel.addActionListener(ignored -> cancel());
         openOutput.addActionListener(ignored -> openResults());
+        openReport.addActionListener(ignored -> openFile(lastReport));
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent event) {
@@ -187,7 +191,9 @@ public final class BatchWindow extends JFrame {
         processorRef[0] = processor;
         active = processor;
         lastOutput = null;
+        lastReport = null;
         openOutput.setEnabled(false);
+        openReport.setEnabled(false);
         start.setEnabled(false);
         cancel.setEnabled(true);
         progress.setValue(0);
@@ -206,9 +212,12 @@ public final class BatchWindow extends JFrame {
                     BatchProcessor.Summary summary = get();
                     showProgress(processor, summary.progress());
                     lastOutput = summary.output();
+                    lastReport = BatchReport.pathFor(summary.output());
                     openOutput.setEnabled(Desktop.isDesktopSupported());
-                    activeTask.setText("Lote concluído. Resultado: " + summary.output().getFileName());
-                    activeTask.setToolTipText(summary.output().toString());
+                    openReport.setEnabled(Desktop.isDesktopSupported());
+                    activeTask.setText("Lote concluído. Resultado: " + summary.output().getFileName()
+                            + " | Relatório: " + lastReport.getFileName());
+                    activeTask.setToolTipText(lastReport.toString());
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     state.setText("Acompanhamento interrompido.");
@@ -263,7 +272,10 @@ public final class BatchWindow extends JFrame {
     }
 
     private void openResults() {
-        Path selected = lastOutput;
+        openFile(lastOutput);
+    }
+
+    private void openFile(Path selected) {
         if (selected == null || !Files.isRegularFile(selected)) return;
         new SwingWorker<Void, Void>() {
             @Override protected Void doInBackground() throws Exception {

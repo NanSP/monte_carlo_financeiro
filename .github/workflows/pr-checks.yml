@@ -134,6 +134,9 @@ jobs:
       - name: Check CSV batch input unit cases
         run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.CsvBatchUnitCheck
 
+      - name: Check per-CSV report unit cases
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.BatchReportUnitCheck
+
       - name: Check CSV batch RMI/TCP regression
         run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.CsvBatchRegressionCheck
 

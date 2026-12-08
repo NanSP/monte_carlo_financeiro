@@ -30,6 +30,8 @@ public final class CsvBatchRegressionCheck {
         }
         Path input = Files.createTempFile("monte-carlo-batch-", ".csv");
         Path output = input.resolveSibling(input.getFileName() + "-results.csv");
+        Path blockedOutput = input.resolveSibling(input.getFileName() + "-blocked.csv");
+        Path blockedReport = BatchReport.pathFor(blockedOutput);
         Path stressInput = Files.createTempFile("monte-carlo-stress-", ".csv");
         Path stressOutput = stressInput.resolveSibling(stressInput.getFileName() + "-results.csv");
         Path forcedInput = Files.createTempFile("monte-carlo-forced-mode-", ".csv");
@@ -60,6 +62,24 @@ public final class CsvBatchRegressionCheck {
                     && snapshots.get() > 0, "batch totals or TCP progress");
             List<String> lines = Files.readAllLines(output, StandardCharsets.UTF_8);
             check(lines.size() == 26, "one output row per input row");
+            List<String> reportLines = Files.readAllLines(BatchReport.pathFor(output),
+                    StandardCharsets.UTF_8);
+            String[] reportFields = reportLines.get(1).split(";", -1);
+            check(reportLines.size() == 2 && reportFields.length == 10
+                    && "25".equals(reportFields[2]) && "24".equals(reportFields[3])
+                    && "1".equals(reportFields[4]) && "0".equals(reportFields[5])
+                    && "96,00".equals(reportFields[8]),
+                    "CSV run did not generate its own report");
+            Files.writeString(blockedReport, "relatório anterior", StandardCharsets.UTF_8);
+            try {
+                new BatchProcessor("127.0.0.1", rmiPort, EngineMode.DYNAMIC, 1,
+                        exchange, ignored -> { }).run(input, blockedOutput);
+                throw new AssertionError("existing report was overwritten");
+            } catch (IllegalArgumentException expected) {
+                check(!Files.exists(blockedOutput)
+                        && "relatório anterior".equals(Files.readString(blockedReport)),
+                        "existing report was not protected before processing");
+            }
             SequentialPricingEngine sequential = new SequentialPricingEngine();
             boolean invalidFound = false;
             int successRows = 0;
@@ -160,15 +180,26 @@ public final class CsvBatchRegressionCheck {
                     && cancelled.progress().cancelled() >= 5
                     && Files.readAllLines(cancelOutput, StandardCharsets.UTF_8).size() == 7
                     && server.jobs().isEmpty(), "batch cancellation lost rows or jobs");
+            String[] cancelReport = Files.readAllLines(BatchReport.pathFor(cancelOutput),
+                    StandardCharsets.UTF_8).get(1).split(";", -1);
+            check("6".equals(cancelReport[2])
+                    && Long.parseLong(cancelReport[5]) == cancelled.progress().cancelled(),
+                    "cancelled CSV did not retain its own report");
         } finally {
             Files.deleteIfExists(input);
             Files.deleteIfExists(output);
+            Files.deleteIfExists(blockedReport);
+            Files.deleteIfExists(blockedOutput);
             Files.deleteIfExists(stressInput);
             Files.deleteIfExists(stressOutput);
             Files.deleteIfExists(forcedInput);
             Files.deleteIfExists(forcedOutput);
             Files.deleteIfExists(cancelInput);
             Files.deleteIfExists(cancelOutput);
+            Files.deleteIfExists(BatchReport.pathFor(output));
+            Files.deleteIfExists(BatchReport.pathFor(stressOutput));
+            Files.deleteIfExists(BatchReport.pathFor(forcedOutput));
+            Files.deleteIfExists(BatchReport.pathFor(cancelOutput));
         }
         System.out.println("CSV batch regression checks passed.");
     }

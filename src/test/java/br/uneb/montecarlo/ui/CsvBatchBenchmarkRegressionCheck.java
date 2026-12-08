@@ -35,9 +35,15 @@ public final class CsvBatchBenchmarkRegressionCheck {
                         "mode failed or report metrics are inconsistent: " + lines.get(index + 1));
                 check(index == 3 ? fields[16].isEmpty() : !fields[16].isEmpty(),
                         "CPU efficiency was assigned to the wrong mode");
+                String outputName = fields[17].substring(1, fields[17].length() - 1);
+                Path modeReport = BatchReport.pathFor(Path.of(outputName));
+                String[] modeFields = Files.readAllLines(modeReport).get(1).split(";", -1);
+                check("4".equals(modeFields[2]) && "3".equals(modeFields[3])
+                        && "1".equals(modeFields[4]),
+                        "mode did not get its own CSV report");
             }
             try (var files = Files.list(outputDirectory)) {
-                check(files.count() == 5, "report or mode result file is missing");
+                check(files.count() == 9, "consolidated or individual report is missing");
             }
         } finally {
             try (var files = Files.list(outputDirectory)) {

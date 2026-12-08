@@ -93,6 +93,12 @@ public final class BatchProcessor {
         if (source.equals(destination)) {
             throw new IllegalArgumentException("Entrada e saída devem ser arquivos diferentes.");
         }
+        Path batchReport = BatchReport.pathFor(destination);
+        if (source.equals(batchReport) || Files.exists(batchReport)) {
+            throw new IllegalArgumentException("O relatório do lote já existe ou coincide com a entrada: "
+                    + batchReport);
+        }
+        long startedNanos = System.nanoTime();
         long total = CsvBatchReader.count(source, defaultMode);
         service = (PricingService) LocateRegistry.getRegistry(host, rmiPort)
                 .lookup(PricingService.NAME);
@@ -153,8 +159,11 @@ public final class BatchProcessor {
                         cancelledRows, inFlight));
             }
             writer.flush();
-            return new Summary(destination,
-                    new Progress(finished, total, succeeded, failed, cancelledRows, 0));
+            Progress finalProgress = new Progress(finished, total, succeeded, failed,
+                    cancelledRows, 0);
+            BatchReport.write(source, destination, finalProgress,
+                    Math.max(1, System.nanoTime() - startedNanos), brlPerUsd);
+            return new Summary(destination, finalProgress);
         } finally {
             cancel();
             workers.shutdownNow();

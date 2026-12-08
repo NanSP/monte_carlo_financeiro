@@ -115,6 +115,14 @@ não é sobrescrito. Cancelar o lote interrompe as tarefas ativas e marca
 as linhas válidas ainda não enviadas como CANCELLED; linhas inválidas
 permanecem INVALID.
 
+Cada execução CSV concluída gera também um relatório próprio ao lado do
+resultado. Por exemplo, `lote-resultados.csv` gera
+`lote-resultados-relatorio.csv`. O relatório tem uma linha com total de
+linhas, sucessos, falhas, cancelamentos, tempo total, vazão em linhas por
+segundo, taxa de sucesso e cotação usada. A vazão considera todas as linhas
+concluídas, inclusive inválidas e canceladas. Os arquivos existentes não são
+sobrescritos; escolha outro nome de saída se o relatório já existir.
+
 ## Melhorias de uso
 
 O formulário individual apresenta erros de entrada junto aos campos e
@@ -126,7 +134,8 @@ janelas largas, ficam lado a lado. Os dois painéis aceitam rolagem.
 
 No lote, os caminhos de entrada e saída são verificados antes de iniciar.
 Ao terminar, o botão **Abrir resultados** abre o CSV gerado quando o sistema
-oferece essa função. Ao fechar um lote em execução, o cliente oferece
+oferece essa função; **Abrir relatório** abre o resumo da execução. Ao fechar
+um lote em execução, o cliente oferece
 cancelá-lo e fecha a janela após a conclusão do cancelamento.
 
 O monitor do servidor consulta as tarefas fora da thread Swing e atualiza

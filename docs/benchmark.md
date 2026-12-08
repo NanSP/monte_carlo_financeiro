@@ -140,7 +140,8 @@ Os dois números depois da pasta são, respectivamente, o máximo de tarefas
 simultâneas e o número de workers internos dos motores com threads. O comando
 inicia um servidor local temporário, verifica se OpenCL funciona antes de
 iniciar a carga e grava um CSV de resultados por arquivo e modo, além de
-`relatorio-modos.csv`. Escolha uma pasta nova para cada execução. Com PoCL, OpenCL
+um relatório individual para cada execução e `relatorio-modos.csv` para a
+comparação entre modos. Escolha uma pasta nova para cada execução. Com PoCL, OpenCL
 usa a CPU; o relatório mede esse dispositivo, sem fingir que há uma GPU.
 O motor OpenCL atual cria contexto e compila o kernel por tarefa; em 50.000
 linhas esse custo pode dominar o tempo total e a execução pode ser longa.
