@@ -1,5 +1,10 @@
 package br.uneb.montecarlo.coordinator;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Comparator;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
@@ -13,15 +18,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.ConcurrentHashMap;
 
+import br.uneb.montecarlo.api.EngineMode;
 import br.uneb.montecarlo.model.OptionParameters;
 import br.uneb.montecarlo.model.PriceEstimate;
 import br.uneb.montecarlo.simulation.PricingEngine;
 
 /** Bounded coordinator for jobs submitted by multiple clients. */
 public final class JobCoordinator implements AutoCloseable {
+    private static final int MONITOR_HISTORY_LIMIT = 10_000;
     private final ThreadPoolExecutor executor;
     private final ConcurrentHashMap<UUID, Job> jobs = new ConcurrentHashMap<>();
     private final Object lifecycleLock = new Object();
+    private final Object monitorLock = new Object();
+    private final ArrayDeque<JobDetails> monitorHistory = new ArrayDeque<>();
     private boolean closed;
 
     public JobCoordinator(int maxConcurrent, int queueCapacity) {
@@ -35,11 +44,24 @@ public final class JobCoordinator implements AutoCloseable {
 
     /** Submits a validated task or rejects it immediately when the queue is full. */
     public UUID submit(OptionParameters parameters, PricingEngine engine) {
+        return submit(parameters, engine, null);
+    }
+
+    /** Associates a remotely selected calculation mode with a task. */
+    public UUID submit(OptionParameters parameters, PricingEngine engine, EngineMode mode) {
+        return submit(parameters, engine, mode, null);
+    }
+
+    public UUID submit(OptionParameters parameters, PricingEngine engine, EngineMode mode,
+            BigDecimal brlPerUsd) {
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(engine, "engine");
+        if (brlPerUsd != null && brlPerUsd.signum() <= 0) {
+            throw new IllegalArgumentException("BRL per USD rate must be positive");
+        }
         synchronized (lifecycleLock) {
             if (closed) throw new IllegalStateException("coordinator is closed");
-            Job job = new Job(UUID.randomUUID(), parameters);
+            Job job = new Job(UUID.randomUUID(), parameters, mode, brlPerUsd);
             job.future = new FutureTask<>(() -> {
                 runJob(job, engine);
                 return null;
@@ -55,6 +77,29 @@ public final class JobCoordinator implements AutoCloseable {
             }
             return job.id;
         }
+    }
+
+    /** Returns immutable task views for local monitoring; concurrent updates may appear next refresh. */
+    public List<JobDetails> listJobs() {
+        List<JobDetails> views = new ArrayList<>();
+        for (Job job : jobs.values()) {
+            views.add(new JobDetails(job.parameters, snapshotOf(job), job.mode, job.brlPerUsd));
+        }
+        views.sort(Comparator.comparing(view -> view.snapshot().id()));
+        return List.copyOf(views);
+    }
+
+    /** Local monitor view: active jobs and a bounded history of released results. */
+    public List<JobDetails> listMonitoredJobs() {
+        List<JobDetails> views = new ArrayList<>();
+        synchronized (monitorLock) {
+            for (Job job : jobs.values()) {
+                views.add(new JobDetails(job.parameters, snapshotOf(job), job.mode, job.brlPerUsd));
+            }
+            views.addAll(monitorHistory);
+        }
+        views.sort(Comparator.comparing(view -> view.snapshot().id()));
+        return List.copyOf(views);
     }
 
     public JobSnapshot snapshot(UUID id) {
@@ -114,8 +159,14 @@ public final class JobCoordinator implements AutoCloseable {
     /** Drops a completed job after its result has been collected by the client. */
     public boolean forget(UUID id) {
         Job job = find(id);
-        synchronized (job) {
-            return job.status.isTerminal() && jobs.remove(id, job);
+        synchronized (monitorLock) {
+            synchronized (job) {
+                if (!job.status.isTerminal() || !jobs.remove(id, job)) return false;
+                monitorHistory.addLast(new JobDetails(job.parameters, snapshotOf(job),
+                        job.mode, job.brlPerUsd));
+                if (monitorHistory.size() > MONITOR_HISTORY_LIMIT) monitorHistory.removeFirst();
+                return true;
+            }
         }
     }
 
@@ -196,6 +247,8 @@ public final class JobCoordinator implements AutoCloseable {
     private static final class Job {
         final UUID id;
         final OptionParameters parameters;
+        final EngineMode mode;
+        final BigDecimal brlPerUsd;
         FutureTask<Void> future;
         JobStatus status = JobStatus.QUEUED;
         long completed;
@@ -203,9 +256,11 @@ public final class JobCoordinator implements AutoCloseable {
         PriceEstimate result;
         String error;
 
-        Job(UUID id, OptionParameters parameters) {
+        Job(UUID id, OptionParameters parameters, EngineMode mode, BigDecimal brlPerUsd) {
             this.id = id;
             this.parameters = parameters;
+            this.mode = mode;
+            this.brlPerUsd = brlPerUsd;
         }
     }
 }

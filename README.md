@@ -8,7 +8,34 @@ O cliente envia um pedido ao servidor por Java RMI. O pedido contém preço inic
 
 Cada trajetória simula o preço da opção no vencimento. A média dos pagamentos descontados produz o preço estimado; o sistema também calcula um intervalo de confiança de 95%. A versão sequencial é a referência. Duas versões com threads usam os mesmos índices de trajetória: STATIC reparte faixas fixas e DYNAMIC distribui blocos livres conforme as threads terminam. O resultado final é combinado na ordem dos blocos para permanecer reproduzível. Consulte docs/algorithm.md e docs/network.md.
 
-O cliente de linha de comando aceita todos os parâmetros da opção e preserva a forma curta com valores padrão. A API RMI recebe os mesmos parâmetros. Não há transferência de arquivos: neste tema, a entrada atual é pequena e o socket TCP é usado para acompanhar o andamento, conforme a alternativa prevista no requisito.
+O cliente de linha de comando aceita todos os parâmetros da opção e preserva a forma curta com valores padrão. A API RMI recebe os mesmos parâmetros. O CSV em lote é lido no cliente em fluxo; cada linha segue por RMI, sem enviar o arquivo inteiro ao servidor. O socket TCP acompanha o andamento das tarefas, conforme a alternativa prevista no requisito.
+
+## Interfaces de desktop
+
+O cliente Swing recebe os parâmetros da opção, envia a tarefa por RMI e mostra o progresso recebido por TCP, a estimativa parcial e o resultado. O painel do servidor inicia os serviços e mostra os parâmetros, o modo, o avanço das tarefas e os valores em BRL e USD quando a cotação foi enviada. Instruções e limites estão em docs/interface.md.
+
+Abra em dois terminais PowerShell:
+
+    .\scripts\run-desktop.ps1 -Role servidor
+
+    .\scripts\run-desktop.ps1 -Role cliente
+
+Execute os comandos na pasta do projeto. O script também procura o Maven instalado pelo Maven Wrapper quando ele não está no PATH.
+
+## Planilhas CSV e relatórios
+
+Na janela do cliente, escolha **Importar CSV em lote**, selecione uma planilha CSV e informe um nome novo para o arquivo de resultados. Cada linha válida vira uma tarefa; o limite de simulações simultâneas controla quantas são enviadas ao mesmo tempo. O cliente mostra o andamento e mantém a planilha original intacta. A cotação de reais por dólar é informada manualmente. O cálculo permanece em BRL; o resultado também apresenta os valores convertidos em USD.
+
+Ao concluir uma importação, são criados dois arquivos na mesma pasta:
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `lote-resultados.csv` | Uma linha por entrada, com estado, preço, intervalo de confiança, erro e valores em BRL e USD. |
+| `lote-resultados-relatorio.csv` | Resumo daquela execução: total de linhas, sucessos, falhas, cancelamentos, tempo, vazão, taxa de sucesso e cotação usada. |
+
+Os botões **Abrir resultados** e **Abrir relatório** ficam disponíveis ao término do lote. Arquivos existentes não são sobrescritos. Um lote cancelado também gera seu relatório, com os cancelamentos contabilizados. O exemplo `examples/parametros-lote-1000-com-erros.csv` contém 980 entradas válidas e 20 inválidas; as inválidas aparecem no resultado e contam como falhas no relatório. Há exemplos de 2, 100, 500, 1.000, 5.000, 10.000, 20.000 e 30.000 linhas. Formato, colunas e limitações estão em [docs/interface.md](docs/interface.md).
+
+Para comparar **o mesmo CSV nos modos SEQUENTIAL, STATIC, DYNAMIC e OPENCL**, use o benchmark descrito em [docs/benchmark.md](docs/benchmark.md). Ele gera um relatório próprio para cada execução e um `relatorio-modos.csv` com tempo, vazão, speedup, eficiência nominal e divergências. O [relatório local dos sete exemplos menores](results/csv-exemplos-local-20261207.csv) contém 28 medições: nenhuma divergência; o exemplo com erros teve 98% de aproveitamento e os demais, 100%. Os tempos são de uma rodada local e não representam desempenho garantido em outras máquinas. Os CSVs de 20.000 e 30.000 linhas estão disponíveis para novas medições.
 
 ## Atendimento aos requisitos gerais
 
@@ -37,13 +64,13 @@ Requer JDK 17 ou superior. O POM resolve MPJ e JOCL automaticamente; para execut
 
     mvn verify
 
-Os checks atuais são classes executáveis, chamadas separadamente pela esteira de pull requests: FoundationCheck, CoordinatorCheck, MpjUnitCheck, OpenClUnitCheck, OpenClBenchmarkUnitCheck, OpenClBenchmarkRegressionCheck, OpenClRegressionCheck, ClientMainUnitCheck, ClientMainRegressionCheck, NetworkCheck, CoordinatorStressCheck e NetworkResilienceCheck. A esteira também roda o programa MPJ com um e três ranks, inclusive com niodev em processos separados, e compara o resultado com a sequencial. O comando acima compila essas classes, mas não as executa por si só. O fluxo de PR também executa um benchmark pequeno. A política para novas mudanças de código está em AGENTS.md: cada mudança precisa de teste unitário e de regressão distintos, ambos executados na CI.
+Os checks são classes executáveis chamadas separadamente pela [esteira de pull requests](.github/workflows/pr-checks.yml). Entre eles estão `BatchReportUnitCheck` (métricas e proteção contra sobrescrita), `CsvBatchRegressionCheck` (importação, relatório e cancelamento) e `CsvBatchBenchmarkUnitCheck`/`CsvBatchBenchmarkRegressionCheck` (comparação entre modos, incluindo OpenCL). A esteira também cobre cálculo, servidor, interface, RMI/TCP e MPJ com um e três ranks, inclusive com niodev em processos separados. `mvn verify` compila essas classes, mas não executa por si só os checks com método `main`; a CI os chama explicitamente. A política de testes para mudanças de código está em [AGENTS.md](AGENTS.md).
 
 No Windows, para gerar CSV com tempo mediano, speedup e eficiência:
 
     .\scripts\benchmark.ps1 -Trajectories 1000000 -Workers 4 -Repetitions 5
 
-Veja docs/benchmark.md para a metodologia e a tabela de 100 milhões, docs/demo.md para o roteiro de apresentação e docs/distributed.md para MPJ e OpenCL. Para iniciar o servidor e usar o cliente, veja docs/network.md. O plano de evolução está em docs/evolucao.md.
+Veja docs/interface.md para as janelas, docs/benchmark.md para a metodologia e a tabela de 100 milhões, docs/demo.md para o roteiro de apresentação e docs/distributed.md para MPJ e OpenCL. Para iniciar o servidor e usar o cliente, veja docs/network.md. O plano de evolução está em docs/evolucao.md.
 
 ## Próximas adaptações
 
@@ -51,3 +78,4 @@ Veja docs/benchmark.md para a metodologia e a tabela de 100 milhões, docs/demo.
 2. Tabela comparativa das quatro famílias concluída em docs/benchmark.md, com script e CSV local.
 3. Cliente de linha de comando ampliado para receber todos os parâmetros, com testes unitário e de regressão.
 4. Checks de carga, desconexão TCP, cancelamento e encerramento incluídos na CI. A medição local de 100 milhões e o roteiro de demonstração estão concluídos; ensaios prolongados e entre máquinas permanecem condicionais ao ambiente de laboratório.
+5. Interfaces Swing de cliente e servidor adicionadas; os dados da opção são informados no formulário e os testes headless integram a CI.

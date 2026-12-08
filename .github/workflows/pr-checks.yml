@@ -51,6 +51,11 @@ jobs:
             -Dmdep.outputFile=target/test-classpath.txt
           echo "TEST_CP=target/classes:target/test-classes:$(cat target/test-classpath.txt)" >> "$GITHUB_ENV"
 
+      - name: Check desktop launcher unit
+        run: pwsh -NoProfile -File src/test/scripts/desktop-launcher-unit.ps1
+
+      - name: Check desktop launcher regression
+        run: pwsh -NoProfile -File src/test/scripts/desktop-launcher-regression.ps1
       - name: Check pricing foundation
         run: java -cp "$TEST_CP" br.uneb.montecarlo.FoundationCheck
 
@@ -122,6 +127,39 @@ jobs:
 
       - name: Check client CLI regression
         run: java -cp "$TEST_CP" br.uneb.montecarlo.client.ClientMainRegressionCheck
+
+      - name: Check BRL and USD money formatting
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.MoneyFormatterUnitCheck
+
+      - name: Check CSV batch input unit cases
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.CsvBatchUnitCheck
+
+      - name: Check per-CSV report unit cases
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.BatchReportUnitCheck
+
+      - name: Check CSV batch RMI/TCP regression
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.CsvBatchRegressionCheck
+
+      - name: Check 20k and 30k benchmark fixtures and report metrics
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.CsvBatchBenchmarkUnitCheck
+
+      - name: Check CSV benchmark across all modes including OpenCL
+        run: timeout 180s java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.CsvBatchBenchmarkRegressionCheck
+
+      - name: Check desktop input unit cases
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopInputUnitCheck
+
+      - name: Check desktop UI unit cases
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopUiUnitCheck
+
+      - name: Check desktop UI regression
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopUiRegressionCheck
+
+      - name: Check server overview unit cases
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.ServerOverviewUnitCheck
+
+      - name: Check desktop RMI/TCP regression
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopFlowRegressionCheck
 
       - name: Check RMI and TCP integration
         run: java -cp "$TEST_CP" br.uneb.montecarlo.NetworkCheck
