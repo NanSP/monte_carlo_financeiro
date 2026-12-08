@@ -67,6 +67,8 @@ public final class ServerOverviewUnitCheck {
                     "job did not finish");
             check(coordinator.listJobs().get(0).snapshot().status() == JobStatus.SUCCEEDED,
                     "server view missed the result");
+            check(coordinator.listMonitoredJobs().size() == 1,
+                    "active result duplicated in the monitor");
             try {
                 coordinator.submit(input, engine, EngineMode.DYNAMIC, BigDecimal.ZERO);
                 throw new AssertionError("nonpositive rate was accepted");
@@ -75,10 +77,47 @@ public final class ServerOverviewUnitCheck {
             }
             check(coordinator.forget(id) && coordinator.listJobs().isEmpty(),
                     "forgotten job remained visible");
+            List<JobDetails> monitored = coordinator.listMonitoredJobs();
+            check(monitored.size() == 1 && monitored.get(0).snapshot().id().equals(id)
+                    && monitored.get(0).snapshot().status() == JobStatus.SUCCEEDED
+                    && monitored.get(0).parameters().equals(input)
+                    && exchange.equals(monitored.get(0).brlPerUsd()),
+                    "monitor lost the released result or its input values");
+            try {
+                monitored.clear();
+                throw new AssertionError("monitor view was mutable");
+            } catch (UnsupportedOperationException expected) {
+                // A caller cannot alter the server history.
+            }
         } finally {
             release.countDown();
         }
+        checkHistoryLimit();
         System.out.println("Server overview unit checks passed.");
+    }
+
+    private static void checkHistoryLimit() throws Exception {
+        OptionParameters input = new OptionParameters(100, 100, 0.05, 0.2, 1, 2, 1);
+        PricingEngine instant = parameters ->
+                new PriceEstimate(1, 1, 1, 0, parameters.trajectories());
+        try (JobCoordinator coordinator = new JobCoordinator(1, 1)) {
+            UUID oldest = null;
+            UUID newest = null;
+            for (int index = 0; index < 10_001; index++) {
+                newest = coordinator.submit(input, instant);
+                if (oldest == null) oldest = newest;
+                coordinator.await(newest, 5, TimeUnit.SECONDS);
+                check(coordinator.forget(newest), "finished job was not released");
+            }
+            List<JobDetails> monitored = coordinator.listMonitoredJobs();
+            UUID first = oldest;
+            UUID last = newest;
+            check(monitored.size() == 10_000
+                    && monitored.stream().noneMatch(job -> job.snapshot().id().equals(first))
+                    && monitored.stream().anyMatch(job -> job.snapshot().id().equals(last))
+                    && coordinator.listJobs().isEmpty(),
+                    "monitor history did not stay bounded or leaked active jobs");
+        }
     }
 
     private static void check(boolean value, String message) {

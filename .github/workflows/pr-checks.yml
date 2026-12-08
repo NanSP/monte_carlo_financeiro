@@ -140,6 +140,12 @@ jobs:
       - name: Check desktop input unit cases
         run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopInputUnitCheck
 
+      - name: Check desktop UI unit cases
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopUiUnitCheck
+
+      - name: Check desktop UI regression
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopUiRegressionCheck
+
       - name: Check server overview unit cases
         run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.ServerOverviewUnitCheck
 

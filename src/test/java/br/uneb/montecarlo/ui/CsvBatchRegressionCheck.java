@@ -6,12 +6,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import br.uneb.montecarlo.api.EngineMode;
+import br.uneb.montecarlo.coordinator.JobStatus;
 import br.uneb.montecarlo.model.OptionParameters;
 import br.uneb.montecarlo.simulation.sequential.SequentialPricingEngine;
 
@@ -58,6 +61,7 @@ public final class CsvBatchRegressionCheck {
             SequentialPricingEngine sequential = new SequentialPricingEngine();
             boolean invalidFound = false;
             int successRows = 0;
+            Set<String> outputIds = new HashSet<>();
             for (String line : lines.subList(1, lines.size())) {
                 String[] fields = line.split(";", -1);
                 int sourceLine = Integer.parseInt(fields[0]);
@@ -69,6 +73,7 @@ public final class CsvBatchRegressionCheck {
                 }
                 check("SUCCEEDED".equals(fields[2]) && !fields[1].isEmpty(),
                         "valid row did not succeed");
+                outputIds.add(fields[1]);
                 int index = sourceLine - 2;
                 OptionParameters parameters = new OptionParameters(
                         100 + index, 100, 0.05, 0.2, 1, 257, 42 + index);
@@ -87,6 +92,13 @@ public final class CsvBatchRegressionCheck {
             }
             check(invalidFound && successRows == 24 && server.jobs().isEmpty(),
                     "invalid row or server cleanup");
+            var monitored = server.monitorJobs();
+            check(monitored.size() == 24
+                    && monitored.stream().allMatch(job ->
+                            job.snapshot().status() == JobStatus.SUCCEEDED
+                            && exchange.equals(job.brlPerUsd())
+                            && outputIds.contains(job.snapshot().id().toString())),
+                    "CSV results disappeared from the server monitor after release");
 
             try (var large = Files.newBufferedWriter(stressInput, StandardCharsets.UTF_8)) {
                 large.write("S0;K;taxa;volatilidade;prazo;trajetorias;semente\n");

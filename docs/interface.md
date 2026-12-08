@@ -44,8 +44,11 @@ informa a cotação, ela segue com a tarefa por RMI e o painel também mostra
 estimativas em USD. Clientes antigos que não enviam cotação aparecem sem USD.
 A conversão não altera o cálculo do servidor.
 A tabela é atualizada a cada meio segundo a partir de visões imutáveis
-do coordenador. Uma tarefa desaparece quando o cliente libera seu
-registro; ao parar o servidor, tarefas em andamento são canceladas.
+do coordenador. Ao liberar uma tarefa, o registro operacional é removido,
+mas seu último resultado continua no histórico local do monitor. O
+histórico guarda até 10.000 tarefas por execução do servidor, descartando
+as mais antigas quando atinge esse limite. Ao parar o servidor, tarefas
+em andamento são canceladas e o histórico local é encerrado.
 
 O modo MPJ permanece como execução distribuída separada, descrita em
 docs/distributed.md; a API RMI atual não o oferece como modo de tarefa.
@@ -76,11 +79,15 @@ examples/parametros-lote.csv:
     120;110;0,04;0,35;2;8193;123;DYNAMIC
     100;100;0,05;0,20;1;1000000;42;SEQUENTIAL
 
-Há três arquivos maiores em examples/: parametros-lote-100.csv,
-parametros-lote-500.csv e parametros-lote-1000.csv. O número no nome é a
-quantidade de simulações, além do cabeçalho. Eles variam preços, taxa,
-volatilidade, prazo, trajetórias e semente; alternam os modos SEQUENTIAL,
-STATIC e DYNAMIC.
+Há arquivos válidos de 100, 500, 1.000, 5.000 e 10.000 linhas em
+`examples/parametros-lote-N.csv`. O número no nome é a quantidade de
+simulações, além do cabeçalho. Eles variam preços, taxa, volatilidade,
+prazo, trajetórias e semente; alternam os modos SEQUENTIAL, STATIC e
+DYNAMIC. O arquivo `examples/parametros-lote-1000-com-erros.csv` contém
+1.000 linhas: 980 válidas e 20 inválidas. As falhas incluem volatilidade
+não numérica, preço de exercício ausente, modo desconhecido e número de
+trajetórias negativo. O CSV de resultados deve marcar essas linhas como
+INVALID e explicar o erro sem impedir as outras simulações.
 
 As colunas podem usar os nomes Java initialPrice, strikePrice,
 annualRiskFreeRate, annualVolatility, maturityYears, trajectories,
@@ -107,3 +114,27 @@ automaticamente. A saída precisa ter um nome novo: um arquivo existente
 não é sobrescrito. Cancelar o lote interrompe as tarefas ativas e marca
 as linhas válidas ainda não enviadas como CANCELLED; linhas inválidas
 permanecem INVALID.
+
+## Melhorias de uso
+
+O formulário individual apresenta erros de entrada junto aos campos e
+traduz os estados das tarefas para português. Falhas comuns de conexão
+indicam o que conferir. Fechar a janela principal não encerra uma janela
+de lote que ainda esteja aberta.
+Em janelas estreitas, entrada e resultado ficam um acima do outro; em
+janelas largas, ficam lado a lado. Os dois painéis aceitam rolagem.
+
+No lote, os caminhos de entrada e saída são verificados antes de iniciar.
+Ao terminar, o botão **Abrir resultados** abre o CSV gerado quando o sistema
+oferece essa função. Ao fechar um lote em execução, o cliente oferece
+cancelá-lo e fecha a janela após a conclusão do cancelamento.
+
+O monitor do servidor consulta as tarefas fora da thread Swing e atualiza
+as linhas sem apagar toda a tabela, preservando a tarefa selecionada.
+O campo de busca filtra as tarefas visíveis por texto, sem alterar a fila.
+**No painel** conta tarefas em andamento e resultados recentes ainda
+presentes no histórico limitado. O CSV de saída continua sendo o registro
+completo do lote.
+
+DesktopUiUnitCheck e DesktopUiRegressionCheck cobrem mensagens de estado,
+erros de conexão, validação de caminhos e atualização da tabela na CI.

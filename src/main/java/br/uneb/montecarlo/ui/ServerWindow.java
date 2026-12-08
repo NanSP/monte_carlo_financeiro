@@ -7,6 +7,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 
@@ -18,12 +19,14 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.table.TableRowSorter;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
 import javax.swing.WindowConstants;
-import javax.swing.table.DefaultTableModel;
 
 import br.uneb.montecarlo.coordinator.JobDetails;
 import br.uneb.montecarlo.coordinator.JobStatus;
@@ -39,34 +42,35 @@ public final class ServerWindow extends JFrame {
     private final JButton start = new JButton("Iniciar servidor");
     private final JButton stop = new JButton("Parar servidor");
     private final JLabel status = new JLabel("Servidor parado");
-    private final JLabel totals = new JLabel("Nenhuma tarefa recebida");
-    private final DefaultTableModel model = new DefaultTableModel(new Object[] {
+    private final JLabel totals = new JLabel("Nenhuma tarefa no painel");
+    private final ServerTable.Model model = new ServerTable.Model(
             "ID", "Estado", "Progresso", "Modo", "S0 (BRL)", "K (BRL)", "Taxa", "Volatilidade",
             "Prazo", "Trajetórias", "Semente", "Estimativa parcial (BRL)", "Preço final (BRL)",
             "Cotação (BRL/USD)", "Estimativa parcial (USD)", "Preço final (USD)"
-    }, 0) {
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
-    };
+    );
     private final Timer refresh = new Timer(500, ignored -> refreshJobs());
+    private final JTable table = new JTable(model);
+    private final JTextField search = new JTextField(24);
+    private final TableRowSorter<ServerTable.Model> sorter = new TableRowSorter<>(model);
     private ServerController controller;
     private boolean closing;
+    private boolean refreshing;
+
+    private record DisplayRows(List<Object[]> rows, int queued, int running, int completed) { }
 
     public ServerWindow() {
         super("Monte Carlo financeiro • Servidor");
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        setMinimumSize(new Dimension(1050, 580));
+        setMinimumSize(new Dimension(800, 500));
         setLayout(new BorderLayout(10, 10));
 
         JPanel config = new JPanel(new GridLayout(2, 5, 8, 4));
         config.setBorder(BorderFactory.createTitledBorder("Configuração do servidor"));
-        config.add(new JLabel("Porta RMI"));
-        config.add(new JLabel("Porta TCP"));
-        config.add(new JLabel("Porta do serviço"));
-        config.add(new JLabel("Tarefas simultâneas"));
-        config.add(new JLabel("Capacidade da fila"));
+        config.add(label("Porta RMI", rmiPort));
+        config.add(label("Porta TCP", tcpPort));
+        config.add(label("Porta do serviço", servicePort));
+        config.add(label("Tarefas simultâneas", concurrent));
+        config.add(label("Capacidade da fila", queue));
         config.add(rmiPort);
         config.add(tcpPort);
         config.add(servicePort);
@@ -74,6 +78,10 @@ public final class ServerWindow extends JFrame {
         config.add(queue);
 
         JPanel header = new JPanel(new BorderLayout());
+        JPanel searchBar = new JPanel();
+        searchBar.add(label("Buscar tarefa", search));
+        searchBar.add(search);
+        header.add(searchBar, BorderLayout.NORTH);
         header.add(config, BorderLayout.CENTER);
         JPanel actions = new JPanel();
         actions.add(start);
@@ -82,9 +90,16 @@ public final class ServerWindow extends JFrame {
         header.add(actions, BorderLayout.SOUTH);
         add(header, BorderLayout.NORTH);
 
-        JTable table = new JTable(model);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setRowHeight(24);
+        table.setFillsViewportHeight(true);
+        table.setRowSorter(sorter);
+        search.setToolTipText("Busca por ID, estado, modo ou parâmetro visível.");
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { updateFilter(); }
+            @Override public void removeUpdate(DocumentEvent event) { updateFilter(); }
+            @Override public void changedUpdate(DocumentEvent event) { updateFilter(); }
+        });
         table.getColumnModel().getColumn(0).setPreferredWidth(270);
         table.getColumnModel().getColumn(1).setPreferredWidth(95);
         table.getColumnModel().getColumn(2).setPreferredWidth(90);
@@ -104,14 +119,39 @@ public final class ServerWindow extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent event) {
+                if (closing) return;
                 closing = true;
                 refresh.stop();
-                if (controller != null) controller.close();
-                dispose();
+                ServerController active = controller;
+                controller = null;
+                if (active == null) {
+                    dispose();
+                } else {
+                    status.setText("Encerrando servidor...");
+                    start.setEnabled(false);
+                    stop.setEnabled(false);
+                    new SwingWorker<Void, Void>() {
+                        @Override protected Void doInBackground() {
+                            active.close();
+                            return null;
+                        }
+                        @Override protected void done() { dispose(); }
+                    }.execute();
+                }
             }
         });
         pack();
         setLocationRelativeTo(null);
+    }
+
+    private static JLabel label(String text, java.awt.Component component) {
+        JLabel label = new JLabel(text);
+        label.setLabelFor(component);
+        return label;
+    }
+
+    private void updateFilter() {
+        sorter.setRowFilter(ServerTable.filter(search.getText()));
     }
 
     private void startServer() {
@@ -144,7 +184,12 @@ public final class ServerWindow extends JFrame {
                 try {
                     ServerController started = get();
                     if (closing) {
-                        started.close();
+                        new SwingWorker<Void, Void>() {
+                            @Override protected Void doInBackground() {
+                                started.close();
+                                return null;
+                            }
+                        }.execute();
                         return;
                     }
                     controller = started;
@@ -171,8 +216,8 @@ public final class ServerWindow extends JFrame {
         controller = null;
         refresh.stop();
         stop.setEnabled(false);
-        model.setRowCount(0);
-        totals.setText("Nenhuma tarefa recebida");
+        model.replace(List.of());
+        totals.setText("Nenhuma tarefa no painel");
         status.setText("Parando...");
         new SwingWorker<Void, Void>() {
             @Override
@@ -191,9 +236,29 @@ public final class ServerWindow extends JFrame {
 
     private void refreshJobs() {
         ServerController active = controller;
-        if (active == null) return;
-        List<JobDetails> jobs = active.jobs();
-        model.setRowCount(0);
+        if (active == null || refreshing) return;
+        refreshing = true;
+        new SwingWorker<DisplayRows, Void>() {
+            @Override protected DisplayRows doInBackground() {
+                return buildRows(active.monitorJobs());
+            }
+
+            @Override protected void done() {
+                refreshing = false;
+                if (closing || controller != active) return;
+                try {
+                    renderRows(get());
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException failed) {
+                    status.setText("Falha ao atualizar tarefas");
+                }
+            }
+        }.execute();
+    }
+
+    private static DisplayRows buildRows(List<JobDetails> jobs) {
+        List<Object[]> rows = new ArrayList<>(jobs.size());
         int queued = 0;
         int running = 0;
         int completed = 0;
@@ -203,8 +268,8 @@ public final class ServerWindow extends JFrame {
             if (snapshot.status() == JobStatus.QUEUED) queued++;
             else if (snapshot.status() == JobStatus.RUNNING) running++;
             else completed++;
-            model.addRow(new Object[] {
-                    snapshot.id(), snapshot.status(),
+            rows.add(new Object[] {
+                    snapshot.id(), UiStatus.label(snapshot.status()),
                     String.format(Locale.ROOT, "%.1f%%", 100 * snapshot.progress()),
                     job.mode() == null ? "—" : job.mode(),
                     MoneyFormatter.brl(p.initialPrice()), MoneyFormatter.brl(p.strikePrice()),
@@ -216,8 +281,14 @@ public final class ServerWindow extends JFrame {
                     priceUsd(snapshot.result(), job.brlPerUsd())
             });
         }
-        totals.setText("Recebidas: " + jobs.size() + "  •  Na fila: " + queued
-                + "  •  Executando: " + running + "  •  Finalizadas: " + completed);
+        return new DisplayRows(rows, queued, running, completed);
+    }
+
+    private void renderRows(DisplayRows display) {
+        ServerTable.applyKeepingSelection(table, display.rows());
+        totals.setText("No painel: " + display.rows().size() + "  •  Na fila: "
+                + display.queued() + "  •  Executando: " + display.running()
+                + "  •  Finalizadas: " + display.completed());
     }
 
     private static String price(PriceEstimate estimate) {
@@ -229,7 +300,7 @@ public final class ServerWindow extends JFrame {
                 : MoneyFormatter.usd(estimate.price(), brlPerUsd);
     }
     private void showError(Throwable failure) {
-        JOptionPane.showMessageDialog(this, failure.getMessage(),
+        JOptionPane.showMessageDialog(this, UiErrors.message(failure),
                 "Erro", JOptionPane.ERROR_MESSAGE);
     }
 

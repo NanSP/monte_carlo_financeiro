@@ -2,10 +2,13 @@ package br.uneb.montecarlo.ui;
 
 import java.awt.BorderLayout;
 import java.awt.GridLayout;
+import java.awt.Desktop;
+import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 
@@ -16,6 +19,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
+import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
@@ -37,8 +41,10 @@ public final class BatchWindow extends JFrame {
     private final JLabel activeTask = new JLabel("Nenhuma simulação ativa.");
     private final JButton start = new JButton("Processar CSV");
     private final JButton cancel = new JButton("Cancelar lote");
+    private final JButton openOutput = new JButton("Abrir resultados");
     private final EngineMode defaultMode;
     private BatchProcessor active;
+    private Path lastOutput;
 
     public BatchWindow(String initialHost, String initialPort, EngineMode defaultMode,
             String initialBrlPerUsd) {
@@ -50,55 +56,83 @@ public final class BatchWindow extends JFrame {
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         setLayout(new BorderLayout(8, 8));
 
-        JPanel fields = new JPanel(new GridLayout(6, 3, 8, 8));
+        JPanel fields = new JPanel(new GridLayout(0, 3, 8, 8));
+        fields.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 12, 12, 12));
         JButton chooseInput = new JButton("Escolher...");
         JButton chooseOutput = new JButton("Salvar como...");
-        fields.add(new JLabel("CSV de entrada"));
+        fields.add(label("CSV de entrada", input));
         fields.add(input);
         fields.add(chooseInput);
-        fields.add(new JLabel("CSV de resultados"));
+        fields.add(label("CSV de resultados", output));
         fields.add(output);
         fields.add(chooseOutput);
-        fields.add(new JLabel("Servidor"));
+        fields.add(label("Servidor", host));
         fields.add(host);
-        fields.add(new JLabel("Porta RMI"));
-        fields.add(new JLabel("Simulações simultâneas"));
-        fields.add(parallel);
+        fields.add(new JLabel());
+        fields.add(label("Porta RMI", port));
         fields.add(port);
-        fields.add(new JLabel("Cotação (R$ por 1 USD)"));
+        fields.add(new JLabel());
+        fields.add(label("Simulações simultâneas", parallel));
+        fields.add(parallel);
+        fields.add(new JLabel());
+        fields.add(label("Cotação (R$ por 1 USD)", brlPerUsd));
         fields.add(brlPerUsd);
         fields.add(new JLabel("Ex.: 5,20"));
         fields.add(new JLabel("Modo padrão: " + defaultMode));
         fields.add(start);
         fields.add(cancel);
-        add(fields, BorderLayout.NORTH);
+        fields.add(new JLabel());
+        fields.add(openOutput);
+        fields.add(new JLabel());
+        add(new JScrollPane(fields), BorderLayout.CENTER);
 
         JPanel status = new JPanel(new BorderLayout());
         status.add(state, BorderLayout.NORTH);
         status.add(activeTask, BorderLayout.CENTER);
         progress.setStringPainted(true);
         status.add(progress, BorderLayout.SOUTH);
+        status.setBorder(javax.swing.BorderFactory.createEmptyBorder(8, 12, 12, 12));
         add(status, BorderLayout.SOUTH);
         cancel.setEnabled(false);
+        openOutput.setEnabled(false);
+        getRootPane().setDefaultButton(start);
+        progress.getAccessibleContext().setAccessibleName("Progresso do lote CSV");
+        brlPerUsd.setToolTipText("Cotação manual: reais por 1 dólar, por exemplo 5,20.");
 
         chooseInput.addActionListener(ignored -> chooseInput());
         chooseOutput.addActionListener(ignored -> chooseOutput());
         start.addActionListener(ignored -> start());
         cancel.addActionListener(ignored -> cancel());
+        openOutput.addActionListener(ignored -> openResults());
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent event) {
                 if (active != null) {
-                    JOptionPane.showMessageDialog(BatchWindow.this,
-                            "Aguarde o fim do lote ou cancele antes de fechar.");
+                    int choice = JOptionPane.showConfirmDialog(BatchWindow.this,
+                            "Cancelar o lote e fechar a janela quando terminar?",
+                            "Lote em andamento", JOptionPane.YES_NO_OPTION);
+                    if (choice == JOptionPane.YES_OPTION) {
+                        closeWhenDone = true;
+                        cancel();
+                        state.setText("Cancelando o lote antes de fechar...");
+                    }
                 } else {
                     dispose();
                 }
             }
         });
         pack();
-        setSize(Math.max(getWidth(), 850), Math.max(getHeight(), 270));
+        setMinimumSize(new Dimension(600, 320));
+        setSize(850, 420);
         setLocationRelativeTo(null);
+    }
+
+    private boolean closeWhenDone;
+
+    private static JLabel label(String text, java.awt.Component component) {
+        JLabel label = new JLabel(text);
+        label.setLabelFor(component);
+        return label;
     }
 
     private void chooseInput() {
@@ -132,10 +166,11 @@ public final class BatchWindow extends JFrame {
             }
             source = Path.of(input.getText().trim());
             destination = Path.of(output.getText().trim());
+            BatchInput.validatePaths(source, destination);
             rmiPort = Integer.parseInt(port.getText().trim());
             workers = Integer.parseInt(parallel.getText().trim());
         } catch (RuntimeException invalid) {
-            showError(new IllegalArgumentException("Informe caminhos, porta e paralelismo válidos.", invalid));
+            state.setText("Revise os dados: " + UiErrors.message(invalid));
             return;
         }
         BatchProcessor processor;
@@ -151,6 +186,8 @@ public final class BatchWindow extends JFrame {
         }
         processorRef[0] = processor;
         active = processor;
+        lastOutput = null;
+        openOutput.setEnabled(false);
         start.setEnabled(false);
         cancel.setEnabled(true);
         progress.setValue(0);
@@ -168,8 +205,10 @@ public final class BatchWindow extends JFrame {
                 try {
                     BatchProcessor.Summary summary = get();
                     showProgress(processor, summary.progress());
-                    state.setText(state.getText() + " | Arquivo: " + summary.output());
-                    activeTask.setText("Lote concluído.");
+                    lastOutput = summary.output();
+                    openOutput.setEnabled(Desktop.isDesktopSupported());
+                    activeTask.setText("Lote concluído. Resultado: " + summary.output().getFileName());
+                    activeTask.setToolTipText(summary.output().toString());
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     state.setText("Acompanhamento interrompido.");
@@ -181,6 +220,7 @@ public final class BatchWindow extends JFrame {
                     active = null;
                     start.setEnabled(true);
                     cancel.setEnabled(false);
+                    if (closeWhenDone) dispose();
                 }
             }
         }.execute();
@@ -200,7 +240,7 @@ public final class BatchWindow extends JFrame {
             br.uneb.montecarlo.coordinator.JobSnapshot snapshot) {
         if (active != processor) return;
         activeTask.setText("Tarefa " + snapshot.id() + " • "
-                + snapshot.status() + " • "
+                + UiStatus.label(snapshot.status()) + " • "
                 + String.format(Locale.forLanguageTag("pt-BR"), "%.1f%%",
                         100 * snapshot.progress()));
     }
@@ -219,6 +259,24 @@ public final class BatchWindow extends JFrame {
     }
 
     private void showError(Throwable failure) {
-        JOptionPane.showMessageDialog(this, failure.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
+        JOptionPane.showMessageDialog(this, UiErrors.message(failure), "Erro", JOptionPane.ERROR_MESSAGE);
+    }
+
+    private void openResults() {
+        Path selected = lastOutput;
+        if (selected == null || !Files.isRegularFile(selected)) return;
+        new SwingWorker<Void, Void>() {
+            @Override protected Void doInBackground() throws Exception {
+                Desktop.getDesktop().open(selected.toFile());
+                return null;
+            }
+            @Override protected void done() {
+                try {
+                    get();
+                } catch (Exception failure) {
+                    showError(failure);
+                }
+            }
+        }.execute();
     }
 }

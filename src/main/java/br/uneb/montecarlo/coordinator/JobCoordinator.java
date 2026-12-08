@@ -2,6 +2,7 @@ package br.uneb.montecarlo.coordinator;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -24,9 +25,12 @@ import br.uneb.montecarlo.simulation.PricingEngine;
 
 /** Bounded coordinator for jobs submitted by multiple clients. */
 public final class JobCoordinator implements AutoCloseable {
+    private static final int MONITOR_HISTORY_LIMIT = 10_000;
     private final ThreadPoolExecutor executor;
     private final ConcurrentHashMap<UUID, Job> jobs = new ConcurrentHashMap<>();
     private final Object lifecycleLock = new Object();
+    private final Object monitorLock = new Object();
+    private final ArrayDeque<JobDetails> monitorHistory = new ArrayDeque<>();
     private boolean closed;
 
     public JobCoordinator(int maxConcurrent, int queueCapacity) {
@@ -80,6 +84,19 @@ public final class JobCoordinator implements AutoCloseable {
         List<JobDetails> views = new ArrayList<>();
         for (Job job : jobs.values()) {
             views.add(new JobDetails(job.parameters, snapshotOf(job), job.mode, job.brlPerUsd));
+        }
+        views.sort(Comparator.comparing(view -> view.snapshot().id()));
+        return List.copyOf(views);
+    }
+
+    /** Local monitor view: active jobs and a bounded history of released results. */
+    public List<JobDetails> listMonitoredJobs() {
+        List<JobDetails> views = new ArrayList<>();
+        synchronized (monitorLock) {
+            for (Job job : jobs.values()) {
+                views.add(new JobDetails(job.parameters, snapshotOf(job), job.mode, job.brlPerUsd));
+            }
+            views.addAll(monitorHistory);
         }
         views.sort(Comparator.comparing(view -> view.snapshot().id()));
         return List.copyOf(views);
@@ -142,8 +159,14 @@ public final class JobCoordinator implements AutoCloseable {
     /** Drops a completed job after its result has been collected by the client. */
     public boolean forget(UUID id) {
         Job job = find(id);
-        synchronized (job) {
-            return job.status.isTerminal() && jobs.remove(id, job);
+        synchronized (monitorLock) {
+            synchronized (job) {
+                if (!job.status.isTerminal() || !jobs.remove(id, job)) return false;
+                monitorHistory.addLast(new JobDetails(job.parameters, snapshotOf(job),
+                        job.mode, job.brlPerUsd));
+                if (monitorHistory.size() > MONITOR_HISTORY_LIMIT) monitorHistory.removeFirst();
+                return true;
+            }
         }
     }
 

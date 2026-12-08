@@ -51,7 +51,7 @@ public final class CsvBatchUnitCheck {
         }
         check(CsvBatchReader.count(Path.of("examples/parametros-lote.csv"),
                 EngineMode.DYNAMIC) == 2, "documented example is invalid");
-        for (int size : new int[] {100, 500, 1000}) {
+        for (int size : new int[] {100, 500, 1000, 5000, 10000}) {
             Path example = Path.of("examples/parametros-lote-" + size + ".csv");
             long rows = 0;
             try (CsvBatchReader reader = new CsvBatchReader(example, EngineMode.DYNAMIC)) {
@@ -64,6 +64,23 @@ public final class CsvBatchUnitCheck {
             check(rows == size && CsvBatchReader.count(example, EngineMode.DYNAMIC) == size,
                     "wrong example size: " + example);
         }
+        Path withErrors = Path.of("examples/parametros-lote-1000-com-erros.csv");
+        int validRows = 0;
+        int invalidRows = 0;
+        try (CsvBatchReader reader = new CsvBatchReader(withErrors, EngineMode.DYNAMIC)) {
+            CsvBatchReader.Row row;
+            while ((row = reader.next()) != null) {
+                if (row.valid()) validRows++;
+                else {
+                    check(row.error() != null && !row.error().isBlank(),
+                            "invalid example row has no explanation");
+                    invalidRows++;
+                }
+            }
+        }
+        check(validRows == 980 && invalidRows == 20
+                && CsvBatchReader.count(withErrors, EngineMode.DYNAMIC) == 1000,
+                "mixed example has wrong number of valid and invalid rows");
         invalid(() -> new BatchProcessor("localhost", 0, EngineMode.DYNAMIC, 4,
                 new BigDecimal("5.20"), ignored -> { }));
         invalid(() -> new BatchProcessor("localhost", 1099, EngineMode.DYNAMIC, 0,

@@ -5,6 +5,9 @@ import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Color;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.List;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -19,6 +22,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -52,6 +56,7 @@ public final class ClientWindow extends JFrame {
     private final JLabel result = new JLabel("—");
     private final JLabel interval = new JLabel("—");
     private final JTextArea events = new JTextArea(5, 45);
+    private final JLabel inputFeedback = new JLabel(" ");
     private ClientRequest submittedRequest;
     private BigDecimal submittedBrlPerUsd;
     private UUID activeJob;
@@ -60,16 +65,18 @@ public final class ClientWindow extends JFrame {
 
     public ClientWindow() {
         super("Monte Carlo financeiro • Cliente");
-        setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(820, 650));
+        setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        setMinimumSize(new Dimension(700, 500));
         setLayout(new BorderLayout(12, 12));
 
         JPanel form = new JPanel(new GridBagLayout());
         form.setBorder(BorderFactory.createTitledBorder("Dados que serão simulados"));
         int row = 0;
+        addSection(form, row++, "Conexão");
         addField(form, row++, "Servidor", host);
         addField(form, row++, "Porta RMI", port);
         addField(form, row++, "Modo de cálculo", mode);
+        addSection(form, row++, "Parâmetros da opção");
         addField(form, row++, "Preço inicial em BRL (S0)", initialPrice);
         addField(form, row++, "Preço de exercício em BRL (K)", strikePrice);
         addField(form, row++, "Taxa anual livre de risco", rate);
@@ -77,8 +84,15 @@ public final class ClientWindow extends JFrame {
         addField(form, row++, "Prazo em anos", years);
         addField(form, row++, "Trajetórias", trajectories);
         addField(form, row++, "Semente", seed);
+        addSection(form, row++, "Conversão do resultado");
         addField(form, row++, "Cotação (R$ por 1 USD)", brlPerUsd);
-        add(form, BorderLayout.WEST);
+        inputFeedback.setForeground(new Color(150, 35, 35));
+        GridBagConstraints feedback = constraints(0, row);
+        feedback.gridwidth = 2;
+        form.add(inputFeedback, feedback);
+        JScrollPane formScroll = new JScrollPane(form);
+        formScroll.setBorder(null);
+        formScroll.getVerticalScrollBar().setUnitIncrement(16);
 
         JPanel output = new JPanel(new GridBagLayout());
         output.setBorder(BorderFactory.createTitledBorder("Acompanhamento e resultado"));
@@ -99,8 +113,27 @@ public final class ClientWindow extends JFrame {
         log.fill = GridBagConstraints.BOTH;
         events.setEditable(false);
         events.setLineWrap(true);
+        events.setWrapStyleWord(true);
+        events.getAccessibleContext().setAccessibleName("Eventos da simulação");
         output.add(new JScrollPane(events), log);
-        add(output, BorderLayout.CENTER);
+        JScrollPane resultScroll = new JScrollPane(output);
+        resultScroll.setBorder(null);
+        resultScroll.getVerticalScrollBar().setUnitIncrement(16);
+        JSplitPane panels = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
+                formScroll, resultScroll);
+        panels.setBorder(null);
+        panels.setContinuousLayout(true);
+        panels.setResizeWeight(0.4);
+        add(panels, BorderLayout.CENTER);
+        addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent event) {
+                int orientation = UiLayout.clientOrientation(getWidth());
+                if (panels.getOrientation() != orientation) {
+                    panels.setOrientation(orientation);
+                    panels.setDividerLocation(orientation == JSplitPane.VERTICAL_SPLIT ? 0.48 : 0.4);
+                }
+            }
+        });
 
         JPanel actions = new JPanel();
         actions.add(submit);
@@ -118,6 +151,11 @@ public final class ClientWindow extends JFrame {
                 port.getText(), (EngineMode) mode.getSelectedItem(),
                 brlPerUsd.getText()).setVisible(true));
         mode.setSelectedItem(EngineMode.DYNAMIC);
+        getRootPane().setDefaultButton(submit);
+        rate.setToolTipText("Fração anual: 0.05 representa 5% ao ano. Use ponto decimal.");
+        volatility.setToolTipText("Fração anual: 0.20 representa 20% ao ano. Use ponto decimal.");
+        brlPerUsd.setToolTipText("Cotação manual: reais por 1 dólar, por exemplo 5,20.");
+        progress.getAccessibleContext().setAccessibleName("Progresso da simulação");
         pack();
         setLocationRelativeTo(null);
     }
@@ -132,11 +170,23 @@ public final class ClientWindow extends JFrame {
     }
 
     private static void addField(JPanel panel, int row, String label, java.awt.Component value) {
-        panel.add(new JLabel(label), constraints(0, row));
+        JLabel caption = new JLabel(label);
+        caption.setLabelFor(value);
+        panel.add(caption, constraints(0, row));
         GridBagConstraints c = constraints(1, row);
         c.fill = GridBagConstraints.HORIZONTAL;
         c.weightx = 1;
         panel.add(value, c);
+    }
+
+    private static void addSection(JPanel panel, int row, String title) {
+        JLabel section = new JLabel(title);
+        section.setFont(section.getFont().deriveFont(java.awt.Font.BOLD));
+        GridBagConstraints c = constraints(0, row);
+        c.gridwidth = 2;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.insets = new Insets(14, 8, 4, 8);
+        panel.add(section, c);
     }
 
     private void submit() {
@@ -149,9 +199,10 @@ public final class ClientWindow extends JFrame {
                     strikePrice.getText(), rate.getText(), volatility.getText(),
                     years.getText(), trajectories.getText(), seed.getText());
         } catch (RuntimeException invalid) {
-            showError(invalid);
+            inputFeedback.setText("Revise os dados: " + UiErrors.message(invalid));
             return;
         }
+        inputFeedback.setText(" ");
         submittedRequest = request;
         submittedBrlPerUsd = exchange;
         long version = ++submissionVersion;
@@ -210,7 +261,7 @@ public final class ClientWindow extends JFrame {
         if (snapshot.equals(lastShown)) return;
         lastShown = snapshot;
         progress.setValue((int) Math.round(100.0 * snapshot.progress()));
-        status.setText(snapshot.status().name());
+        status.setText(UiStatus.label(snapshot.status()));
         if (snapshot.partialEstimate() != null) {
             partial.setText(MoneyFormatter.both(snapshot.partialEstimate().price(),
                     submittedBrlPerUsd));
@@ -224,7 +275,7 @@ public final class ClientWindow extends JFrame {
                 interval.setText(MoneyFormatter.interval(snapshot.result().lower95(),
                         snapshot.result().upper95(), submittedBrlPerUsd));
             }
-            events.append("Final: " + snapshot.status()
+            events.append("Final: " + UiStatus.label(snapshot.status())
                     + (snapshot.error() == null ? "" : " • " + snapshot.error())
                     + System.lineSeparator());
         }
@@ -288,7 +339,7 @@ public final class ClientWindow extends JFrame {
 
 
     private void showError(Throwable failure) {
-        JOptionPane.showMessageDialog(this, failure.getMessage(),
+        JOptionPane.showMessageDialog(this, UiErrors.message(failure),
                 "Erro", JOptionPane.ERROR_MESSAGE);
     }
 

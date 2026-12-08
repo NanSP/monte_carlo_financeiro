@@ -70,6 +70,10 @@ public final class ServerController implements AutoCloseable {
         return coordinator.listJobs();
     }
 
+    public List<JobDetails> monitorJobs() {
+        return coordinator.listMonitoredJobs();
+    }
+
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
