@@ -32,6 +32,8 @@ public final class CsvBatchRegressionCheck {
         Path output = input.resolveSibling(input.getFileName() + "-results.csv");
         Path stressInput = Files.createTempFile("monte-carlo-stress-", ".csv");
         Path stressOutput = stressInput.resolveSibling(stressInput.getFileName() + "-results.csv");
+        Path forcedInput = Files.createTempFile("monte-carlo-forced-mode-", ".csv");
+        Path forcedOutput = forcedInput.resolveSibling(forcedInput.getFileName() + "-results.csv");
         Path cancelInput = Files.createTempFile("monte-carlo-cancel-", ".csv");
         Path cancelOutput = cancelInput.resolveSibling(cancelInput.getFileName() + "-results.csv");
         BigDecimal exchange = new BigDecimal("5.20");
@@ -99,6 +101,23 @@ public final class CsvBatchRegressionCheck {
                             && exchange.equals(job.brlPerUsd())
                             && outputIds.contains(job.snapshot().id().toString())),
                     "CSV results disappeared from the server monitor after release");
+            check(monitored.stream().filter(job -> job.mode() == EngineMode.SEQUENTIAL).count() == 12
+                    && monitored.stream().filter(job -> job.mode() == EngineMode.DYNAMIC).count() == 12,
+                    "normal CSV import ignored explicit row modes");
+
+            Files.writeString(forcedInput,
+                    "S0;K;taxa;volatilidade;prazo;trajetorias;semente;modo\n"
+                    + "100;100;0,05;0,2;1;257;42;SEQUENTIAL\n",
+                    StandardCharsets.UTF_8);
+            new BatchProcessor("127.0.0.1", rmiPort, EngineMode.DYNAMIC, 1,
+                    exchange, ignored -> { }, ignored -> { }, EngineMode.OPENCL)
+                    .run(forcedInput, forcedOutput);
+            String forcedId = Files.readAllLines(forcedOutput, StandardCharsets.UTF_8)
+                    .get(1).split(";", -1)[1];
+            check(server.monitorJobs().stream().anyMatch(job ->
+                    job.snapshot().id().toString().equals(forcedId)
+                            && job.mode() == EngineMode.OPENCL),
+                    "benchmark did not force OpenCL for a row with an explicit mode");
 
             try (var large = Files.newBufferedWriter(stressInput, StandardCharsets.UTF_8)) {
                 large.write("S0;K;taxa;volatilidade;prazo;trajetorias;semente\n");
@@ -146,6 +165,8 @@ public final class CsvBatchRegressionCheck {
             Files.deleteIfExists(output);
             Files.deleteIfExists(stressInput);
             Files.deleteIfExists(stressOutput);
+            Files.deleteIfExists(forcedInput);
+            Files.deleteIfExists(forcedOutput);
             Files.deleteIfExists(cancelInput);
             Files.deleteIfExists(cancelOutput);
         }

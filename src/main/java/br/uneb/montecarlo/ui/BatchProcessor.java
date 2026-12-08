@@ -38,6 +38,7 @@ public final class BatchProcessor {
     private final String host;
     private final int rmiPort;
     private final EngineMode defaultMode;
+    private final EngineMode benchmarkMode;
     private final int parallelism;
     private final BigDecimal brlPerUsd;
     private final Consumer<Progress> listener;
@@ -58,6 +59,13 @@ public final class BatchProcessor {
     public BatchProcessor(String host, int rmiPort, EngineMode defaultMode,
             int parallelism, BigDecimal brlPerUsd, Consumer<Progress> listener,
             Consumer<JobSnapshot> snapshotListener) {
+        this(host, rmiPort, defaultMode, parallelism, brlPerUsd, listener,
+                snapshotListener, null);
+    }
+
+    BatchProcessor(String host, int rmiPort, EngineMode defaultMode,
+            int parallelism, BigDecimal brlPerUsd, Consumer<Progress> listener,
+            Consumer<JobSnapshot> snapshotListener, EngineMode benchmarkMode) {
         if (host == null || host.isBlank()) throw new IllegalArgumentException("Informe o servidor.");
         if (rmiPort < 1 || rmiPort > 65_535) {
             throw new IllegalArgumentException("Porta RMI inválida.");
@@ -68,6 +76,7 @@ public final class BatchProcessor {
         this.host = host.trim();
         this.rmiPort = rmiPort;
         this.defaultMode = java.util.Objects.requireNonNull(defaultMode, "defaultMode");
+        this.benchmarkMode = benchmarkMode;
         this.parallelism = parallelism;
         MoneyFormatter.rateForCsv(brlPerUsd);
         this.brlPerUsd = brlPerUsd;
@@ -186,7 +195,8 @@ public final class BatchProcessor {
     private Outcome simulate(CsvBatchReader.Row row, int progressPort) {
         UUID id = null;
         try {
-            id = service.submit(row.parameters(), row.mode(), brlPerUsd);
+            id = service.submit(row.parameters(),
+                    benchmarkMode == null ? row.mode() : benchmarkMode, brlPerUsd);
             active.put(id, Boolean.TRUE);
             if (cancelled.get()) service.cancel(id);
             JobSnapshot snapshot = ProgressClient.watch(host, progressPort, id, this::reportSnapshot);

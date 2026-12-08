@@ -137,6 +137,12 @@ jobs:
       - name: Check CSV batch RMI/TCP regression
         run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.CsvBatchRegressionCheck
 
+      - name: Check 20k and 30k benchmark fixtures and report metrics
+        run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.CsvBatchBenchmarkUnitCheck
+
+      - name: Check CSV benchmark across all modes including OpenCL
+        run: timeout 180s java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.CsvBatchBenchmarkRegressionCheck
+
       - name: Check desktop input unit cases
         run: java -Djava.awt.headless=true -cp "$TEST_CP" br.uneb.montecarlo.ui.DesktopInputUnitCheck
 
